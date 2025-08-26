@@ -1,0 +1,35 @@
+services:
+  - type: web
+    name: rag-telegram-bot
+    env: node
+    plan: starter
+    buildCommand: npm ci && npm run build
+    startCommand: node dist/index.js
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 3000
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: PGUSER
+        sync: false
+      - key: PGHOST
+        sync: false
+      - key: PGDATABASE
+        sync: false
+      - key: PGPASSWORD
+        sync: false
+      - key: PGPORT
+        value: "5432"
+      - key: ENABLE_DASHBOARD
+        value: "false"
+    healthCheckPath: /health
+    autoDeploy: true
+    branch: main
+
+databases:
+  - name: rag-telegram-bot-db
+    databaseName: rag_bot_db
+    user: rag_bot_user
+    plan: starter

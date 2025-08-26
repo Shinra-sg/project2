@@ -17,6 +17,8 @@ import {
   getAllUsersWithAccess,
   getAllUsersWithoutAccess
 } from "../utils/documentAccess";
+import { autoDocumentProcessor } from "../utils/autoProcessDocuments";
+import { restartManager } from "../utils/restartManager";
 
 const token = process.env.ADMIN_BOT_TOKEN;
 if (!token) throw new Error("ADMIN_BOT_TOKEN is not defined in .env");
@@ -176,10 +178,14 @@ export function startAdminBot() {
   };
   const accessStates = new Map<number, AccessState>();
 
+  // --- Состояния для перезагрузки ---
+  type RestartState = { waitingForKey: boolean; restartType?: 'full' | 'safe' };
+  const restartStates = new Map<number, RestartState>();
+
   const MAIN_MENU = Markup.keyboard([
     ["Загрузить документ", "Удалить документ", "Переместить документ"],
     ["Категории", "Список документов", "Поиск документов"],
-    ["Управление админами", "Управление доступом"]
+    ["Управление админами", "Управление доступом", "Управление системой"]
   ]).resize();
 
   const ADMIN_MENU = Markup.keyboard([
@@ -190,7 +196,17 @@ export function startAdminBot() {
   const ACCESS_MENU = Markup.keyboard([
     ["Предоставить доступ", "Отозвать доступ", "Список доступа"],
     ["Доступ ко всем документам", "Отозвать весь доступ", "Пользователи с доступом"],
-    ["Пользователи без доступа", "Статистика доступа", "Назад в главное меню"]
+    ["Пользователи без доступа", "Статистика доступа", "Обработать все документы"],
+    ["Назад в главное меню"]
+  ]).resize();
+
+  const SYSTEM_MENU = Markup.keyboard([
+    ["Статус системы", "Полная перезагрузка", "Безопасная перезагрузка"],
+    ["Принудительная остановка", "Назад в главное меню"]
+  ]).resize();
+
+  const RESTART_CONFIRMATION_MENU = Markup.keyboard([
+    ["Отмена"]
   ]).resize();
 
   bot.start(async (ctx: Context) => {
@@ -365,6 +381,135 @@ export function startAdminBot() {
     } catch (e) {
       console.error("Ошибка при получении статистики:", e);
       await ctx.reply("Ошибка при получении статистики.", ACCESS_MENU);
+    }
+  });
+
+  // Команда для обработки всех необработанных документов
+  bot.hears("Обработать все документы", async (ctx: Context) => {
+    if (!(await isAdminFromDB(ctx))) return;
+    
+    try {
+      await ctx.reply("🔄 Начинаю обработку всех необработанных документов...");
+      
+      const result = await autoDocumentProcessor.processAllUnprocessedDocuments();
+      
+      if (result.success) {
+        await ctx.reply(
+          `✅ ${result.message}\n\n` +
+          `📊 Результаты:\n` +
+          `• Успешно обработано: ${result.processed}\n` +
+          `• Ошибок: ${result.errors}`,
+          ACCESS_MENU
+        );
+      } else {
+        await ctx.reply(`❌ Ошибка массовой обработки: ${result.message}`, ACCESS_MENU);
+      }
+    } catch (error) {
+      console.error("Ошибка массовой обработки:", error);
+      const errorMessage = error instanceof Error ? error.message : 'Неизвестная ошибка';
+      await ctx.reply(`❌ Ошибка: ${errorMessage}`, ACCESS_MENU);
+    }
+  });
+
+  // --- Управление системой ---
+  bot.hears("Управление системой", async (ctx: Context) => {
+    if (!(await isAdminFromDB(ctx))) return;
+    
+    ctx.reply(
+      "⚙️ Управление системой",
+      SYSTEM_MENU
+    );
+  });
+
+  bot.hears("Статус системы", async (ctx: Context) => {
+    if (!(await isAdminFromDB(ctx))) return;
+    
+    try {
+      const status = await restartManager.checkProjectStatus();
+      
+      let message = `📊 Статус системы:\n\n`;
+      message += `🔄 Состояние: ${status.isRunning ? 'Запущена' : 'Остановлена'}\n`;
+      message += `📝 ${status.message}\n\n`;
+      
+      if (status.processes.length > 0) {
+        message += `📋 Активные процессы:\n`;
+        status.processes.forEach((proc, index) => {
+          message += `${index + 1}. PID: ${proc.pid}\n   Команда: ${proc.command}\n`;
+        });
+      }
+      
+      await ctx.reply(message, SYSTEM_MENU);
+    } catch (error) {
+      console.error("Ошибка проверки статуса:", error);
+      const errorMessage = error instanceof Error ? error.message : 'Неизвестная ошибка';
+      await ctx.reply(`❌ Ошибка проверки статуса: ${errorMessage}`, SYSTEM_MENU);
+    }
+  });
+
+  bot.hears("Полная перезагрузка", async (ctx: Context) => {
+    if (!(await isAdminFromDB(ctx))) return;
+    
+    try {
+      await ctx.reply(
+        "⚠️ Внимание! Выполняется полная перезагрузка проекта с очисткой.\n\n" +
+        "Это может занять несколько минут. Проект будет временно недоступен.\n\n" +
+        "🔐 Введите ключ подтверждения 0000 для продолжения:",
+        RESTART_CONFIRMATION_MENU
+      );
+      
+      // Устанавливаем состояние ожидания ключа
+      restartStates.set(ctx.from!.id, { waitingForKey: true, restartType: 'full' });
+      
+    } catch (error) {
+      console.error("Ошибка перезагрузки:", error);
+      const errorMessage = error instanceof Error ? error.message : 'Неизвестная ошибка';
+      await ctx.reply(`❌ Ошибка: ${errorMessage}`, SYSTEM_MENU);
+    }
+  });
+
+  bot.hears("Безопасная перезагрузка", async (ctx: Context) => {
+    if (!(await isAdminFromDB(ctx))) return;
+    
+    try {
+      await ctx.reply(
+        "🔄 Выполняется безопасная перезагрузка проекта.\n\n" +
+        "Админ бот останется активным. Проект будет перезапущен в фоне.\n\n" +
+        "🔐 Введите ключ подтверждения 0000 для продолжения:",
+        RESTART_CONFIRMATION_MENU
+      );
+      
+      // Устанавливаем состояние ожидания ключа
+      restartStates.set(ctx.from!.id, { waitingForKey: true, restartType: 'safe' });
+      
+    } catch (error) {
+      console.error("Ошибка безопасной перезагрузки:", error);
+      const errorMessage = error instanceof Error ? error.message : 'Неизвестная ошибка';
+      await ctx.reply(`❌ Ошибка: ${errorMessage}`, SYSTEM_MENU);
+    }
+  });
+
+  bot.hears("Принудительная остановка", async (ctx: Context) => {
+    if (!(await isAdminFromDB(ctx))) return;
+    
+    try {
+      await ctx.reply("⚠️ Внимание! Выполняется принудительная остановка всех процессов проекта.\n\nПроект будет полностью остановлен.");
+      
+      const result = await restartManager.forceStop();
+      
+      if (result.success) {
+        await ctx.reply(
+          `✅ ${result.message}\n\n` +
+          `🛑 Остановлено процессов: ${result.stoppedProcesses}\n\n` +
+          `⚠️ Для возобновления работы используйте команду "Полная перезагрузка".`,
+          SYSTEM_MENU
+        );
+      } else {
+        await ctx.reply(`❌ Ошибка остановки: ${result.message}`, SYSTEM_MENU);
+      }
+    } catch (error) {
+      console.error("Ошибка остановки:", error);
+      const errorMessage = error instanceof Error ? error.message : 'Неизвестная ошибка';
+      await ctx.reply(`❌ Ошибка: ${errorMessage}`, SYSTEM_MENU);
     }
   });
 
@@ -883,14 +1028,32 @@ export function startAdminBot() {
         }
         const ext = state.filename?.split('.').pop()?.toLowerCase() || "unknown";
         const type = ext === "pdf" ? "pdf" : ext === "md" ? "md" : "unknown";
-        await pool.query(
-          "INSERT INTO documents (filename, category_id, type, uploader_id, original_name) VALUES ($1, $2, $3, $4, $5)",
+        const insertResult = await pool.query(
+          "INSERT INTO documents (filename, category_id, type, uploader_id, original_name) VALUES ($1, $2, $3, $4, $5) RETURNING id",
           [state.filePath, categoryId, type, ctx.from?.id, state.filename]
         );
+        const documentId = insertResult.rows[0].id;
+        
         uploadStates.delete(ctx.from!.id);
-        await ctx.reply(`✅ Документ '${state.filename}' загружен в категорию '${catName}'.\nТип: ${type}\nКатегория: ${catName}`,
+        await ctx.reply(`✅ Документ '${state.filename}' загружен в категорию '${catName}'.\nТип: ${type}\nКатегория: ${catName}\n\n🔄 Начинаю автоматическую обработку...`,
           Markup.removeKeyboard());
+        
         await logAdminAction(ctx, "upload_document", "document", null, state.filename ?? null, `category: ${catName}`);
+        
+        // Запускаем автоматическую обработку документа
+        try {
+          const processResult = await autoDocumentProcessor.processNewDocument(documentId);
+          if (processResult.success) {
+            await ctx.reply(`✅ Обработка завершена!\n\n${processResult.message}`);
+          } else {
+            await ctx.reply(`⚠️ Документ загружен, но обработка не удалась:\n\n${processResult.message}`);
+          }
+        } catch (error) {
+          console.error("Ошибка автоматической обработки:", error);
+          const errorMessage = error instanceof Error ? error.message : 'Неизвестная ошибка';
+          await ctx.reply(`⚠️ Документ загружен, но произошла ошибка при обработке:\n\n${errorMessage}`);
+        }
+        
         return;
       }
       if (state.step === "awaiting_new_category") {
@@ -903,13 +1066,30 @@ export function startAdminBot() {
         const categoryId = ins.rows[0].id;
         const ext2 = state.filename?.split('.').pop()?.toLowerCase() || "unknown";
         const type2 = ext2 === "pdf" ? "pdf" : ext2 === "md" ? "md" : "unknown";
-        await pool.query(
-          "INSERT INTO documents (filename, category_id, type, uploader_id, original_name) VALUES ($1, $2, $3, $4, $5)",
+        const insertResult2 = await pool.query(
+          "INSERT INTO documents (filename, category_id, type, uploader_id, original_name) VALUES ($1, $2, $3, $4, $5) RETURNING id",
           [state.filePath, categoryId, type2, ctx.from?.id, state.filename]
         );
+        const documentId2 = insertResult2.rows[0].id;
+        
         uploadStates.delete(ctx.from!.id);
-        await ctx.reply(`✅ Категория '${newCat}' создана и документ '${state.filename}' загружен.\nТип: ${type2}\nКатегория: ${newCat}`,
+        await ctx.reply(`✅ Категория '${newCat}' создана и документ '${state.filename}' загружен.\nТип: ${type2}\nКатегория: ${newCat}\n\n🔄 Начинаю автоматическую обработку...`,
           Markup.removeKeyboard());
+        
+        // Запускаем автоматическую обработку документа
+        try {
+          const processResult = await autoDocumentProcessor.processNewDocument(documentId2);
+          if (processResult.success) {
+            await ctx.reply(`✅ Обработка завершена!\n\n${processResult.message}`);
+          } else {
+            await ctx.reply(`⚠️ Документ загружен, но обработка не удалась:\n\n${processResult.message}`);
+          }
+        } catch (error) {
+          console.error("Ошибка автоматической обработки:", error);
+          const errorMessage = error instanceof Error ? error.message : 'Неизвестная ошибка';
+          await ctx.reply(`⚠️ Документ загружен, но произошла ошибка при обработке:\n\n${errorMessage}`);
+        }
+        
         return;
       }
     }
@@ -1323,6 +1503,63 @@ export function startAdminBot() {
         await ctx.reply("Удаление отменено.", Markup.keyboard([["Меню"]]).oneTime().resize());
         confirmStates.delete(ctx.from!.id);
         return;
+      }
+    }
+
+    // --- Обработка ключа подтверждения для перезагрузки ---
+    if (restartStates.has(ctx.from!.id)) {
+      const restartState = restartStates.get(ctx.from!.id)!;
+      if (restartState.waitingForKey) {
+        if (text === "0000") {
+          // Ключ подтвержден, выполняем перезагрузку
+          restartStates.delete(ctx.from!.id);
+          
+          try {
+            if (restartState.restartType === 'safe') {
+              await ctx.reply("🔐 Ключ подтвержден! Выполняю безопасную перезагрузку...");
+              const result = await restartManager.safeRestart("0000");
+              
+              if (result.success) {
+                await ctx.reply(
+                  `✅ ${result.message}\n\n` +
+                  `🆔 PID нового процесса: ${result.processId || 'Неизвестно'}\n\n` +
+                  `ℹ️ Админ бот продолжает работать.`,
+                  SYSTEM_MENU
+                );
+              } else {
+                await ctx.reply(`❌ Ошибка перезагрузки: ${result.message}`, SYSTEM_MENU);
+              }
+            } else {
+              await ctx.reply("🔐 Ключ подтвержден! Выполняю полную перезагрузку...");
+              const result = await restartManager.fullRestart("0000");
+              
+              if (result.success) {
+                await ctx.reply(
+                  `✅ ${result.message}\n\n` +
+                  `🆔 PID нового процесса: ${result.processId || 'Неизвестно'}\n\n` +
+                  `⚠️ Рекомендуется проверить статус системы через несколько минут.`,
+                  SYSTEM_MENU
+                );
+              } else {
+                await ctx.reply(`❌ Ошибка перезагрузки: ${result.message}`, SYSTEM_MENU);
+              }
+            }
+          } catch (error) {
+            console.error("Ошибка перезагрузки:", error);
+            const errorMessage = error instanceof Error ? error.message : 'Неизвестная ошибка';
+            await ctx.reply(`❌ Ошибка: ${errorMessage}`, SYSTEM_MENU);
+          }
+          return;
+        } else if (text === "Отмена") {
+          // Отмена перезагрузки
+          restartStates.delete(ctx.from!.id);
+          await ctx.reply("❌ Перезагрузка отменена.", SYSTEM_MENU);
+          return;
+        } else {
+          // Неверный ключ
+          await ctx.reply("❌ Неверный ключ подтверждения. Введите 0000 или нажмите 'Отмена'.");
+          return;
+        }
       }
     }
 

@@ -11,6 +11,7 @@ yarn-error.log*
 
 dist/
 build/
+dist/
 
 .vscode/
 .idea/

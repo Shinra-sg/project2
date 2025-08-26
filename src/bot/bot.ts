@@ -135,7 +135,7 @@ export function startBot() {
   }
 
   bot.start(async (ctx: Context) => {
-    await deleteLastBotMessages(ctx);
+    // НЕ удаляем предыдущие сообщения при старте - пользователь может продолжать работу
     const welcomeMessage = `🎯 *Добро пожаловать в AI-помощник!*
 
 Я — ваш персональный ассистент для поиска информации в корпоративных документах.
@@ -160,8 +160,12 @@ export function startBot() {
         ["ℹ️ Помощь", "🤖 О проекте"]
       ]).resize()
     });
-    // НЕ сохраняем приветственное сообщение в lastBotMessages
-    // Оно будет удалено при следующем действии пользователя
+    
+    // Сохраняем приветственное сообщение
+    const userId = ctx.from?.id;
+    if (userId) {
+      lastBotMessages.set(userId, [msg.message_id]);
+    }
   });
 
   bot.hears("Помощь", async (ctx: Context) => {
@@ -281,7 +285,7 @@ export function startBot() {
   });
 
   bot.command("help", async (ctx: Context) => {
-    await deleteLastBotMessages(ctx);
+    // НЕ удаляем предыдущие сообщения - пользователь может продолжать работу
     const msg = await ctx.reply(
       "ℹ️ Просто напишите свой вопрос, и я попробую найти ответ в инструкциях."
     );
@@ -296,8 +300,11 @@ export function startBot() {
     const messageText = ctx.message && "text" in ctx.message ? ctx.message.text : "";
     logAction("text_message", userId, { text: messageText.substring(0, 50) + "..." });
     
-    // Удаляем все предыдущие сообщения бота, кроме последнего
-    if (userId && lastBotMessages.has(userId)) {
+    // Удаляем предыдущие сообщения бота ТОЛЬКО при новом запросе пользователя
+    // (не при командах меню)
+    const isMenuCommand = ["🔍 Задать вопрос", "ℹ️ Помощь", "🤖 О проекте"].includes(messageText);
+    
+    if (userId && lastBotMessages.has(userId) && !isMenuCommand) {
       const messagesToDelete = lastBotMessages.get(userId)!;
       if (messagesToDelete.length > 1) {
         console.log(`[${new Date().toISOString()}] 🗑️ Удаление ${messagesToDelete.length - 1} старых сообщений для пользователя ${userId}`);
@@ -728,7 +735,7 @@ export function startBot() {
   
   bot.action("show_sources", async (ctx) => {
     try {
-      await deleteLastBotMessages(ctx);
+      // НЕ удаляем предыдущие сообщения - пользователь может продолжать работу
       logAction("show_sources", ctx.from?.id);
       await ctx.answerCbQuery();
       const userId = ctx.from?.id;
@@ -783,7 +790,7 @@ export function startBot() {
   // Обработка добавления в избранное
   bot.action(/^favorite_(.+)$/, async (ctx) => {
     try {
-      await deleteLastBotMessages(ctx);
+      // НЕ удаляем предыдущие сообщения - пользователь может продолжать работу
       await ctx.answerCbQuery();
       const userId = ctx.from?.id;
       if (!userId) return;
@@ -821,7 +828,7 @@ export function startBot() {
   // Обработка скачивания документа
   bot.action(/^download_(\d+)$/, async (ctx) => {
     try {
-      await deleteLastBotMessages(ctx);
+      // НЕ удаляем предыдущие сообщения - пользователь может продолжать работу
       await ctx.answerCbQuery();
       const userId = ctx.from?.id;
       if (!userId) return;
@@ -1008,7 +1015,7 @@ export function startBot() {
   // Обработка просмотра избранных запросов
   bot.action("my_favorites", async (ctx) => {
     try {
-      await deleteLastBotMessages(ctx);
+      // НЕ удаляем предыдущие сообщения - пользователь может продолжать работу
       await ctx.answerCbQuery();
       const userId = ctx.from?.id;
       if (!userId) return;
@@ -1069,7 +1076,7 @@ ${favoritesText}
   // Обработка просмотра истории поиска
   bot.action("search_history", async (ctx) => {
     try {
-      await deleteLastBotMessages(ctx);
+      // НЕ удаляем предыдущие сообщения - пользователь может продолжать работу
       await ctx.answerCbQuery();
       const userId = ctx.from?.id;
       if (!userId) return;
@@ -1130,7 +1137,7 @@ ${historyText}
   // Обработка просмотра популярных запросов
   bot.action("popular_queries", async (ctx) => {
     try {
-      await deleteLastBotMessages(ctx);
+      // НЕ удаляем предыдущие сообщения - пользователь может продолжать работу
       await ctx.answerCbQuery();
       const userId = ctx.from?.id;
       if (!userId) return;

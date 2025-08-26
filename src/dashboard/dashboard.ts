@@ -10,6 +10,11 @@ const PORT = process.env.DASHBOARD_PORT || 3001;
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 
+// Health check endpoint для Render
+app.get('/health', (req: Request, res: Response) => {
+  res.status(200).json({ status: 'ok', timestamp: new Date().toISOString() });
+});
+
 // API endpoints
 app.get('/api/analytics', async (req: Request, res: Response) => {
   try {
