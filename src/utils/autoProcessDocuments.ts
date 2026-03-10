@@ -15,7 +15,6 @@ export class AutoDocumentProcessor {
     try {
       console.log(`🔄 Автоматическая обработка нового документа ID: ${documentId}`);
 
-      // Получаем информацию о документе
       const docResult = await pool.query(
         "SELECT filename, type, original_name FROM documents WHERE id = $1",
         [documentId]
@@ -31,7 +30,6 @@ export class AutoDocumentProcessor {
       const document = docResult.rows[0];
       const filePath = document.filename;
 
-      // Проверяем существование файла
       if (!fs.existsSync(filePath)) {
         return {
           success: false,
@@ -39,20 +37,16 @@ export class AutoDocumentProcessor {
         };
       }
 
-      // Парсим документ
       const parsedDoc = await parseDocument(filePath);
       
-      // Разбиваем на чанки
       const chunks = this.splitIntoChunks(parsedDoc.content);
       
-      // Сохраняем чанки в базу данных
       let processedChunks = 0;
       for (const chunk of chunks) {
         await this.saveChunk(chunk, documentId, path.basename(filePath), document.type);
         processedChunks++;
       }
 
-      // Обновляем статус документа в базе
       await pool.query(
         "UPDATE documents SET processed = true, processed_at = NOW() WHERE id = $1",
         [documentId]
@@ -69,7 +63,6 @@ export class AutoDocumentProcessor {
     } catch (error) {
       console.error(`❌ Ошибка автоматической обработки документа ${documentId}:`, error);
       
-      // Обновляем статус с ошибкой
       const errorMessage = error instanceof Error ? error.message : 'Неизвестная ошибка';
       await pool.query(
         "UPDATE documents SET processed = false, error_message = $1 WHERE id = $1",
@@ -101,7 +94,6 @@ export class AutoDocumentProcessor {
    * Сохраняет чанк в базу данных
    */
   private async saveChunk(content: string, documentId: number, filename: string, type: string): Promise<void> {
-    // Определяем source_ref в зависимости от типа файла
     let sourceRef = '';
     switch (type) {
       case 'markdown':
@@ -123,7 +115,6 @@ export class AutoDocumentProcessor {
         sourceRef = 'часть';
     }
 
-    // Сохраняем в базу
     await pool.query(
       "INSERT INTO instruction_chunks (filename, chunk_index, content, type, source_ref) VALUES ($1, $2, $3, $4, $5)",
       [filename, 0, content, type, sourceRef]
@@ -142,7 +133,6 @@ export class AutoDocumentProcessor {
     try {
       console.log("🔄 Обработка всех необработанных документов...");
 
-      // Получаем все необработанные документы
       const docsResult = await pool.query(`
         SELECT id, filename, type, original_name 
         FROM documents 
@@ -235,5 +225,4 @@ export class AutoDocumentProcessor {
   }
 }
 
-// Экспортируем экземпляр для использования
 export const autoDocumentProcessor = new AutoDocumentProcessor();

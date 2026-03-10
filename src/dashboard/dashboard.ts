@@ -6,16 +6,13 @@ import { getDatabaseStats } from '../utils/cleanup';
 const app = express();
 const PORT = process.env.DASHBOARD_PORT || 3001;
 
-// Middleware
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 
-// Health check endpoint для Render
 app.get('/health', (req: Request, res: Response) => {
   res.status(200).json({ status: 'ok', timestamp: new Date().toISOString() });
 });
 
-// API endpoints
 app.get('/api/analytics', async (req: Request, res: Response) => {
   try {
     const days = parseInt(req.query.days as string) || 30;
@@ -63,7 +60,6 @@ app.get('/api/user/:userId', async (req: Request, res: Response) => {
   }
 });
 
-// Главная страница дашборда
 app.get('/', (req: Request, res: Response) => {
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
@@ -74,7 +70,6 @@ export function startDashboard() {
   });
 }
 
-// Запускаем дашборд если файл запущен напрямую
 if (require.main === module) {
   startDashboard();
 } 

@@ -8,7 +8,6 @@ import {
   cleanupTempFiles
 } from './documentDownload';
 
-// Симуляция результатов поиска
 const mockSearchResults = [
   {
     content: "Содержимое документа 1",
@@ -36,7 +35,6 @@ const mockSearchResults = [
 async function testDownloadWithIndex() {
   console.log('🧪 Тестирование скачивания с использованием индексов...\n');
 
-  // Симуляция userSearchResults
   const userSearchResults = new Map();
   userSearchResults.set(12345, mockSearchResults);
 
@@ -46,7 +44,6 @@ async function testDownloadWithIndex() {
   });
   console.log('');
 
-  // Тестируем скачивание каждого документа по индексу
   for (let index = 0; index < mockSearchResults.length; index++) {
     console.log(`🔍 Тест скачивания документа [${index}]:`);
     
@@ -61,7 +58,6 @@ async function testDownloadWithIndex() {
     
     console.log(`  📄 Файл: ${filename}`);
     
-    // Получаем информацию о документе из БД
     const documentInfo = await getDocumentByOriginalName(filename);
     if (!documentInfo) {
       console.log(`  ❌ Документ "${filename}" не найден в базе данных`);
@@ -73,7 +69,6 @@ async function testDownloadWithIndex() {
     console.log(`  📊 Размер: ${formatFileSize(getDocumentFileSize(documentInfo))}`);
     console.log(`  🏷️ Тип: ${documentInfo.type}`);
     
-    // Проверяем существование файла
     if (!documentFileExists(documentInfo)) {
       console.log(`  ❌ Файл не существует на сервере`);
       continue;
@@ -81,12 +76,10 @@ async function testDownloadWithIndex() {
     
     console.log(`  ✅ Файл существует на сервере`);
     
-    // Тестируем создание временной копии
     const tempPath = createDownloadableCopy(documentInfo);
     if (tempPath) {
       console.log(`  ✅ Временная копия создана: ${tempPath}`);
       
-      // Очищаем временные файлы
       cleanupTempFiles();
       console.log(`  🗑️ Временные файлы очищены`);
     } else {
@@ -99,7 +92,6 @@ async function testDownloadWithIndex() {
   console.log('✅ Тестирование завершено!');
 }
 
-// Запускаем тест если файл вызван напрямую
 if (require.main === module) {
   testDownloadWithIndex().catch(console.error);
 }

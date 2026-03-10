@@ -4,15 +4,12 @@ async function checkDuplicates() {
   try {
     console.log("🔍 Проверка дубликатов в таблице instruction_chunks...\n");
     
-    // Проверяем общее количество записей
     const totalResult = await pool.query("SELECT COUNT(*) FROM instruction_chunks");
     console.log(`1. Общее количество записей: ${totalResult.rows[0].count}`);
     
-    // Проверяем уникальные содержимые
     const uniqueContentResult = await pool.query("SELECT COUNT(DISTINCT content) FROM instruction_chunks");
     console.log(`2. Уникальных содержимых: ${uniqueContentResult.rows[0].count}`);
     
-    // Находим дубликаты по содержимому
     const duplicatesResult = await pool.query(`
       SELECT content, COUNT(*) as count 
       FROM instruction_chunks 
@@ -29,7 +26,6 @@ async function checkDuplicates() {
       console.log("");
     });
     
-    // Проверяем дубликаты по filename + content
     const fileContentDuplicatesResult = await pool.query(`
       SELECT filename, content, COUNT(*) as count 
       FROM instruction_chunks 
@@ -46,7 +42,6 @@ async function checkDuplicates() {
       console.log("");
     });
     
-    // Проверяем записи с одинаковым содержимым но разными файлами
     const sameContentDiffFilesResult = await pool.query(`
       SELECT content, COUNT(DISTINCT filename) as file_count, 
              array_agg(DISTINCT filename) as files
@@ -65,7 +60,6 @@ async function checkDuplicates() {
       console.log("");
     });
     
-    // Проверяем записи без эмбеддингов
     const noEmbeddingsResult = await pool.query(`
       SELECT filename, COUNT(*) as count 
       FROM instruction_chunks 

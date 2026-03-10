@@ -10,13 +10,11 @@ export function formatSearchResultsPlain(results: SearchResult[]): string {
   }
 
   return results.map((result, index) => {
-    // Очищаем контент от лишних пробелов и переносов
     const cleanContent = result.content
       .replace(/\n+/g, '\n')  // Убираем множественные переносы
       .replace(/\s+/g, ' ')   // Убираем множественные пробелы
       .trim();
     
-    // Определяем тип документа по расширению
     const fileExtension = result.filename.split('.').pop()?.toLowerCase();
     let fileIcon = '📄';
     
@@ -38,13 +36,10 @@ export function formatSearchResultsPlain(results: SearchResult[]): string {
         fileIcon = '📄';
     }
     
-    // Форматируем номер фрагмента (без Markdown)
     const fragmentNumber = `#${index + 1}`;
     
-    // Форматируем источник с иконкой (без Markdown)
     const sourceInfo = `${fileIcon} Источник: ${result.filename} (${result.source_ref})`;
     
-    // Добавляем разделитель между фрагментами
     const separator = index < results.length - 1 ? "\n\n" + "─".repeat(50) + "\n\n" : "";
     
     return `${fragmentNumber}\n${cleanContent}\n\n${sourceInfo}${separator}`;
@@ -83,13 +78,11 @@ export function formatSummaryPlain(results: SearchResult[]): string {
 }
 
 export function formatSingleResultPlain(result: SearchResult, index: number = 0): string {
-  // Очищаем контент
   const cleanContent = result.content
     .replace(/\n+/g, '\n')
     .replace(/\s+/g, ' ')
     .trim();
   
-  // Определяем иконку файла
   const fileExtension = result.filename.split('.').pop()?.toLowerCase();
   let fileIcon = '📄';
   

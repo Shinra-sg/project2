@@ -6,7 +6,6 @@ async function setupDocumentAccess() {
   try {
     console.log("🔧 Настройка системы разграничения доступа к документам...");
     
-    // Проверяем, существует ли таблица
     const checkResult = await pool.query(`
       SELECT table_name 
       FROM information_schema.tables 
@@ -17,7 +16,6 @@ async function setupDocumentAccess() {
     if (checkResult.rows.length > 0) {
       console.log("✅ Таблица document_access уже существует");
       
-      // Проверяем представление
       const viewResult = await pool.query(`
         SELECT table_name 
         FROM information_schema.views 
@@ -29,7 +27,6 @@ async function setupDocumentAccess() {
         console.log("✅ Представление document_access_view уже существует");
       } else {
         console.log("⚠️ Представление document_access_view не найдено, создаем...");
-        // Создаем только представление
         const viewSql = `
           CREATE OR REPLACE VIEW document_access_view AS
           SELECT 
@@ -50,11 +47,9 @@ async function setupDocumentAccess() {
       return;
     }
     
-    // Читаем SQL файл
     const sqlPath = path.join(__dirname, "create_document_access.sql");
     const sqlContent = fs.readFileSync(sqlPath, "utf-8");
     
-    // Выполняем SQL команды
     await pool.query(sqlContent);
     
     console.log("✅ Таблица document_access создана успешно!");
@@ -73,7 +68,6 @@ async function setupDocumentAccess() {
   }
 }
 
-// Запуск если файл выполняется напрямую
 if (require.main === module) {
   setupDocumentAccess();
 }

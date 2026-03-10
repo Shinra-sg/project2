@@ -11,7 +11,6 @@ async function testDocumentAccess() {
   try {
     console.log("🧪 Тестирование системы разграничения доступа к документам...\n");
 
-    // 1. Проверяем, что таблица существует
     console.log("1. Проверка существования таблицы document_access...");
     const tableCheck = await pool.query(`
       SELECT table_name 
@@ -26,7 +25,6 @@ async function testDocumentAccess() {
     }
     console.log("✅ Таблица document_access существует");
 
-    // 2. Получаем список документов
     console.log("\n2. Получение списка документов...");
     const docsResult = await pool.query("SELECT id, original_name FROM documents LIMIT 3");
     if (docsResult.rows.length === 0) {
@@ -35,7 +33,6 @@ async function testDocumentAccess() {
     }
     console.log(`✅ Найдено ${docsResult.rows.length} документов`);
 
-    // 3. Получаем список админов
     console.log("\n3. Получение списка админов...");
     const adminsResult = await pool.query("SELECT id, username, user_id FROM admins WHERE user_id IS NOT NULL LIMIT 1");
     if (adminsResult.rows.length === 0) {
@@ -48,7 +45,6 @@ async function testDocumentAccess() {
     const testAdmin = adminsResult.rows[0];
     const testUsername = "testuser";
 
-    // 4. Тест предоставления доступа
     console.log(`\n4. Тест предоставления доступа...`);
     console.log(`Документ: ${testDoc.original_name} (ID: ${testDoc.id})`);
     console.log(`Пользователь: @${testUsername}`);
@@ -61,12 +57,10 @@ async function testDocumentAccess() {
       console.log(`❌ ${grantResult.message}`);
     }
 
-    // 5. Тест проверки доступа
     console.log(`\n5. Тест проверки доступа...`);
     const hasAccess = await checkDocumentAccess(testDoc.id, testUsername);
     console.log(`Доступ для @${testUsername}: ${hasAccess ? '✅ Есть' : '❌ Нет'}`);
 
-    // 6. Тест получения списка доступа
     console.log(`\n6. Тест получения списка доступа...`);
     const accessList = await getDocumentAccessList(testDoc.id);
     if (accessList.success) {
@@ -78,7 +72,6 @@ async function testDocumentAccess() {
       console.log(`❌ ${accessList.message}`);
     }
 
-    // 7. Тест отзыва доступа
     console.log(`\n7. Тест отзыва доступа...`);
     const revokeResult = await revokeDocumentAccess(testDoc.id, testUsername);
     if (revokeResult.success) {
@@ -87,12 +80,10 @@ async function testDocumentAccess() {
       console.log(`❌ ${revokeResult.message}`);
     }
 
-    // 8. Проверяем, что доступ отозван
     console.log(`\n8. Проверка отзыва доступа...`);
     const hasAccessAfterRevoke = await checkDocumentAccess(testDoc.id, testUsername);
     console.log(`Доступ для @${testUsername} после отзыва: ${hasAccessAfterRevoke ? '❌ Есть' : '✅ Нет'}`);
 
-    // 9. Тест статистики
     console.log(`\n9. Тест статистики доступа...`);
     const stats = await getAccessStatistics();
     if (stats.success) {
@@ -115,7 +106,6 @@ async function testDocumentAccess() {
   }
 }
 
-// Запуск если файл выполняется напрямую
 if (require.main === module) {
   testDocumentAccess();
 }

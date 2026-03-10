@@ -4,7 +4,6 @@ async function checkAdmins() {
   try {
     console.log("🔍 Проверка админов в базе данных...\n");
     
-    // Проверяем таблицу admins
     const adminsResult = await pool.query("SELECT * FROM admins ORDER BY created_at DESC");
     console.log("Админы в таблице admins:");
     if (adminsResult.rows.length === 0) {
@@ -15,7 +14,6 @@ async function checkAdmins() {
       });
     }
     
-    // Проверяем admin_ids.json
     const adminIds = require("../admin-bot/admin_ids.json");
     console.log("\nАдмины в admin_ids.json:");
     if (adminIds.length === 0) {
@@ -26,7 +24,6 @@ async function checkAdmins() {
       });
     }
     
-    // Проверяем структуру таблицы
     console.log("\nСтруктура таблицы admins:");
     const structureResult = await pool.query(`
       SELECT column_name, data_type, is_nullable 

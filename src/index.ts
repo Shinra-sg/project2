@@ -8,10 +8,8 @@ try {
     console.log("🚀 Запуск RAG Telegram Bot...");
     
     try {
-      // Инициализируем систему
       await initializeSystem();
       
-      // Проверяем здоровье системы
       const health = await checkSystemHealth();
       if (!health.healthy) {
         console.warn("⚠️ Обнаружены проблемы в системе:");
@@ -21,11 +19,9 @@ try {
         console.log(`📊 Статистика: ${health.stats.chunks} чанков, ${health.stats.documents} документов, ${health.stats.users} пользователей`);
       }
       
-      // Запускаем бота
       const { startBot } = await import("./bot/bot");
       await startBot();
       
-      // Запускаем дашборд (если включен)
       if (process.env.ENABLE_DASHBOARD === 'true') {
         console.log("📊 Запуск дашборда...");
         const { startDashboard } = await import("./dashboard/dashboard");

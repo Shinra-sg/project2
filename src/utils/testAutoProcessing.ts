@@ -6,7 +6,6 @@ async function testAutoProcessing() {
   try {
     console.log("🧪 Тестирование автоматической обработки документов...\n");
 
-    // 1. Проверяем статус системы
     console.log("1. Проверка статуса системы:");
     const status = await restartManager.checkProjectStatus();
     console.log(`   ${status.message}`);
@@ -17,7 +16,6 @@ async function testAutoProcessing() {
     }
     console.log();
 
-    // 2. Проверяем документы в базе
     console.log("2. Проверка документов в базе:");
     const docsResult = await pool.query(`
       SELECT 
@@ -35,7 +33,6 @@ async function testAutoProcessing() {
     console.log(`   Не обработано: ${docs.unprocessed}`);
     console.log();
 
-    // 3. Показываем детали необработанных документов
     if (docs.unprocessed > 0) {
       console.log("3. Детали необработанных документов:");
       const unprocessedResult = await pool.query(`
@@ -58,7 +55,6 @@ async function testAutoProcessing() {
       });
     }
 
-    // 4. Тестируем обработку всех необработанных документов
     if (docs.unprocessed > 0) {
       console.log("4. Тестирование массовой обработки:");
       console.log("   Запускаю обработку всех необработанных документов...");
@@ -74,7 +70,6 @@ async function testAutoProcessing() {
       console.log();
     }
 
-    // 5. Финальная проверка статуса
     console.log("5. Финальная проверка статуса:");
     const finalResult = await pool.query(`
       SELECT 
@@ -93,7 +88,6 @@ async function testAutoProcessing() {
 
     console.log("\n✅ Тестирование завершено!");
     
-    // Закрываем соединение с базой
     await pool.end();
 
   } catch (error) {
@@ -102,5 +96,4 @@ async function testAutoProcessing() {
   }
 }
 
-// Запускаем тестирование
 testAutoProcessing();

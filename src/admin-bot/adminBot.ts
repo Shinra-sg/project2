@@ -23,7 +23,6 @@ import { restartManager } from "../utils/restartManager";
 const token = process.env.ADMIN_BOT_TOKEN;
 if (!token) throw new Error("ADMIN_BOT_TOKEN is not defined in .env");
 
-// --- Функции для работы с админами в БД ---
 async function isAdminInDB(userId: number): Promise<boolean> {
   try {
     const res = await pool.query("SELECT id FROM admins WHERE user_id = $1", [userId]);
@@ -36,19 +35,16 @@ async function isAdminInDB(userId: number): Promise<boolean> {
 
 async function addAdminByUsername(username: string): Promise<{ success: boolean; message: string }> {
   try {
-    // Проверяем, что username не пустой и начинается с @
     const cleanUsername = username.startsWith('@') ? username.slice(1) : username;
     if (!cleanUsername) {
       return { success: false, message: "Username не может быть пустым" };
     }
 
-    // Проверяем, что админ с таким username уже не существует
     const existingRes = await pool.query("SELECT id FROM admins WHERE username = $1", [cleanUsername]);
     if (existingRes.rows.length > 0) {
       return { success: false, message: `Админ с username @${cleanUsername} уже существует` };
     }
 
-    // Добавляем нового админа (user_id будет null, пока пользователь не зайдет в бота)
     await pool.query("INSERT INTO admins (username, user_id) VALUES ($1, $2)", [cleanUsername, null]);
     return { success: true, message: `Админ @${cleanUsername} успешно добавлен` };
   } catch (e) {
@@ -86,7 +82,6 @@ async function listAdmins(): Promise<{ success: boolean; admins: any[]; message?
   }
 }
 
-// Функция для проверки админа по username
 async function isAdminByUsername(username: string): Promise<boolean> {
   try {
     const cleanUsername = username.startsWith('@') ? username.slice(1) : username;
@@ -98,7 +93,6 @@ async function isAdminByUsername(username: string): Promise<boolean> {
   }
 }
 
-// Функция для обновления user_id когда пользователь заходит в бота
 async function updateAdminUserId(username: string, userId: number): Promise<void> {
   try {
     console.log(`🔄 Обновление user_id для @${username} на ${userId}`);
@@ -117,23 +111,19 @@ function isAdmin(ctx: Context) {
   return ctx.from && adminIds.includes(ctx.from.id);
 }
 
-// Новая функция проверки админа через БД
 async function isAdminFromDB(ctx: Context): Promise<boolean> {
   if (!ctx.from) return false;
   
   console.log(`🔍 Проверка доступа для пользователя ID: ${ctx.from.id}, username: @${ctx.from.username || 'нет'}`);
   
-  // Сначала проверяем старый способ (для обратной совместимости)
   if (adminIds.includes(ctx.from.id)) {
     console.log(`✅ Доступ разрешен через admin_ids.json`);
     return true;
   }
   
-  // Затем проверяем через БД по user_id
   const dbResult = await isAdminInDB(ctx.from.id);
   console.log(`📊 Результат проверки в БД по user_id: ${dbResult ? '✅ Есть' : '❌ Нет'}`);
   
-  // Если не найден по user_id, проверяем по username
   if (!dbResult && ctx.from.username) {
     const usernameResult = await isAdminByUsername(ctx.from.username);
     console.log(`📊 Результат проверки в БД по username: ${usernameResult ? '✅ Есть' : '❌ Нет'}`);
@@ -145,7 +135,6 @@ async function isAdminFromDB(ctx: Context): Promise<boolean> {
 
 const PAGE_SIZE = 10;
 
-// --- Логирование действий админов ---
 async function logAdminAction(ctx: Context, action: string, object_type: string, object_id: number | null, object_name: string | null, details: string = "") {
   try {
     await pool.query(
@@ -160,14 +149,11 @@ async function logAdminAction(ctx: Context, action: string, object_type: string,
 export function startAdminBot() {
   const bot = new Telegraf(token as string);
 
-  // --- Подтверждение удаления ---
   const confirmStates = new Map<number, { type: 'document' | 'category'; id: number; name: string }>();
 
-  // --- Состояния для управления админами ---
   type AdminState = { step: string; action?: string };
   const adminStates = new Map<number, AdminState>();
 
-  // --- Состояния для управления доступом ---
   type AccessState = { 
     step: string; 
     action?: string; 
@@ -178,7 +164,6 @@ export function startAdminBot() {
   };
   const accessStates = new Map<number, AccessState>();
 
-  // --- Состояния для перезагрузки ---
   type RestartState = { waitingForKey: boolean; restartType?: 'full' | 'safe' };
   const restartStates = new Map<number, RestartState>();
 
@@ -202,7 +187,8 @@ export function startAdminBot() {
 
   const SYSTEM_MENU = Markup.keyboard([
     ["Статус системы", "Полная перезагрузка", "Безопасная перезагрузка"],
-    ["Принудительная остановка", "Назад в главное меню"]
+    ["Управление очередью", "Принудительная остановка"],
+    ["Назад в главное меню"]
   ]).resize();
 
   const RESTART_CONFIRMATION_MENU = Markup.keyboard([
@@ -210,12 +196,10 @@ export function startAdminBot() {
   ]).resize();
 
   bot.start(async (ctx: Context) => {
-    // Сначала обновляем user_id если пользователь админ по username
     if (ctx.from?.username) {
       await updateAdminUserId(ctx.from.username, ctx.from.id);
     }
     
-    // Теперь проверяем доступ
     if (!(await isAdminFromDB(ctx))) {
       ctx.reply("⛔️ Доступ только для администраторов.");
       return;
@@ -238,7 +222,6 @@ export function startAdminBot() {
     );
   });
 
-  // --- Управление админами ---
   bot.hears("Управление админами", async (ctx: Context) => {
     if (!(await isAdminFromDB(ctx))) return;
     
@@ -257,7 +240,6 @@ export function startAdminBot() {
     );
   });
 
-  // --- Управление доступом к документам ---
   bot.hears("Управление доступом", async (ctx: Context) => {
     if (!(await isAdminFromDB(ctx))) return;
     
@@ -306,7 +288,8 @@ export function startAdminBot() {
         SELECT d.id, d.original_name, d.filename, d.type, c.name AS category
         FROM documents d
         LEFT JOIN categories c ON d.category_id = c.id
-        WHERE EXISTS (SELECT 1 FROM document_access WHERE document_id = d.id AND is_active = TRUE)
+        -- 🔓 ДОСТУП ОТКРЫТ ДЛЯ ВСЕХ - ЗАКОММЕНТИРОВАНО
+        -- WHERE EXISTS (SELECT 1 FROM document_access WHERE document_id = d.id AND is_active = TRUE)
         ORDER BY d.uploaded_at DESC
         LIMIT 20
       `);
@@ -338,7 +321,8 @@ export function startAdminBot() {
         SELECT d.id, d.original_name, d.filename, d.type, c.name AS category
         FROM documents d
         LEFT JOIN categories c ON d.category_id = c.id
-        WHERE EXISTS (SELECT 1 FROM document_access WHERE document_id = d.id AND is_active = TRUE)
+        -- 🔓 ДОСТУП ОТКРЫТ ДЛЯ ВСЕХ - ЗАКОММЕНТИРОВАНО
+        -- WHERE EXISTS (SELECT 1 FROM document_access WHERE document_id = d.id AND is_active = TRUE)
         ORDER BY d.uploaded_at DESC
         LIMIT 20
       `);
@@ -384,7 +368,6 @@ export function startAdminBot() {
     }
   });
 
-  // Команда для обработки всех необработанных документов
   bot.hears("Обработать все документы", async (ctx: Context) => {
     if (!(await isAdminFromDB(ctx))) return;
     
@@ -411,7 +394,6 @@ export function startAdminBot() {
     }
   });
 
-  // --- Управление системой ---
   bot.hears("Управление системой", async (ctx: Context) => {
     if (!(await isAdminFromDB(ctx))) return;
     
@@ -419,6 +401,45 @@ export function startAdminBot() {
       "⚙️ Управление системой",
       SYSTEM_MENU
     );
+  });
+
+  bot.hears("Управление очередью", async (ctx: Context) => {
+    if (!(await isAdminFromDB(ctx))) return;
+    
+    try {
+      const { requestQueue } = await import("../utils/requestQueue");
+      const stats = requestQueue.getStats();
+      
+      const queueMessage = `📊 *Управление очередью запросов*
+
+*Текущая статистика:*
+• Всего запросов: ${stats.totalRequests}
+• Активных запросов: ${stats.activeRequests}
+• В очереди: ${stats.queuedRequests}
+• Среднее время ожидания: ${stats.averageWaitTime}ms
+• Максимальное время ожидания: ${stats.maxWaitTime}ms
+
+*Статус системы:*
+• Очередь: ${stats.queuedRequests > 0 ? '🟡 Загружена' : '🟢 Свободна'}
+• Ollama: ${stats.activeRequests > 0 ? '🟡 Обрабатывает' : '🟢 Готова'}
+
+*Рекомендации:*
+${stats.queuedRequests > 10 ? '⚠️ Высокая нагрузка - рассмотрите увеличение ресурсов' : '✅ Нагрузка в норме'}`;
+
+      const queueMenu = Markup.keyboard([
+        ["📊 Обновить статистику", "🧹 Очистить очередь"],
+        ["⚙️ Настройки очереди", "Назад в главное меню"]
+      ]).resize();
+
+      await ctx.reply(queueMessage, {
+        parse_mode: 'Markdown',
+        ...queueMenu
+      });
+      
+    } catch (error) {
+      console.error("Ошибка при получении статистики очереди:", error);
+      await ctx.reply("❌ Ошибка при получении статистики очереди");
+    }
   });
 
   bot.hears("Статус системы", async (ctx: Context) => {
@@ -457,7 +478,6 @@ export function startAdminBot() {
         RESTART_CONFIRMATION_MENU
       );
       
-      // Устанавливаем состояние ожидания ключа
       restartStates.set(ctx.from!.id, { waitingForKey: true, restartType: 'full' });
       
     } catch (error) {
@@ -478,7 +498,6 @@ export function startAdminBot() {
         RESTART_CONFIRMATION_MENU
       );
       
-      // Устанавливаем состояние ожидания ключа
       restartStates.set(ctx.from!.id, { waitingForKey: true, restartType: 'safe' });
       
     } catch (error) {
@@ -665,7 +684,6 @@ export function startAdminBot() {
     );
   });
 
-  // --- Пагинация для документов и поиска ---
   type PaginationState = {
     type: 'documents' | 'search';
     page: number;
@@ -674,7 +692,6 @@ export function startAdminBot() {
   };
   const paginationStates = new Map<number, PaginationState>();
 
-  // Модификация списка документов с пагинацией
   bot.hears("Список документов", async (ctx: Context) => {
     if (!(await isAdminFromDB(ctx))) return;
     const page = 0;
@@ -710,14 +727,12 @@ export function startAdminBot() {
     await ctx.reply(list, buttons.length ? Markup.keyboard([buttons, ["Меню"]]).oneTime().resize() : Markup.keyboard([["Меню"]]).oneTime().resize());
   }
 
-  // Модификация поиска с пагинацией
   bot.hears("Поиск документов", async (ctx: Context) => {
     if (!(await isAdminFromDB(ctx))) return;
     await ctx.reply("Введите поисковый запрос (название, категория или uploader_id):");
     searchStates.set(ctx.from!.id, { step: "awaiting_query" });
   });
 
-  // --- Сценарий загрузки документа ---
   const uploadStates = new Map<number, { step: string; filename?: string; filePath?: string }>();
 
   bot.hears("Загрузить документ", async (ctx: Context) => {
@@ -735,7 +750,6 @@ export function startAdminBot() {
     const file = ctx.message.document;
     const ext = path.extname(file.file_name || "").toLowerCase();
     
-    // Поддерживаемые форматы
     const supportedFormats = ['.pdf', '.md', '.txt', '.xlsx', '.xls', '.docx', '.doc', '.pptx', '.ppt', '.jpg', '.jpeg', '.png', '.bmp', '.tiff', '.tif', '.webp'];
     
     if (!supportedFormats.includes(ext)) {
@@ -749,7 +763,6 @@ export function startAdminBot() {
       return;
     }
 
-    // Скачиваем файл
     const fileLink = await ctx.telegram.getFileLink(file.file_id);
     const rawDir = path.join(__dirname, "../data/raw");
     if (!fs.existsSync(rawDir)) fs.mkdirSync(rawDir, { recursive: true });
@@ -760,7 +773,6 @@ export function startAdminBot() {
 
     uploadStates.set(ctx.from!.id, { step: "awaiting_category", filename: file.file_name, filePath });
 
-    // Получаем список категорий первого уровня
     const catRes = await pool.query("SELECT id, name FROM categories WHERE parent_id IS NULL ORDER BY name");
     const categories = catRes.rows;
     const buttons = categories.map((c: any) => [c.name]);
@@ -771,7 +783,6 @@ export function startAdminBot() {
     );
   });
 
-  // Обработчик для изображений (фото)
   bot.on("photo", async (ctx: Context) => {
     if (!(await isAdminFromDB(ctx))) return;
     if (!ctx.message || !('photo' in ctx.message)) return;
@@ -784,21 +795,18 @@ export function startAdminBot() {
       return;
     }
 
-    // Берем самое большое изображение (лучшее качество)
     const photo = photos[photos.length - 1];
     const fileId = photo.file_id;
     const fileSize = photo.file_size || 0;
 
     console.log(`🖼️ Получено изображение (${(fileSize / 1024 / 1024).toFixed(2)} MB)`);
 
-    // Проверяем размер файла (максимум 20MB для изображений)
     if (fileSize > 20 * 1024 * 1024) {
       await ctx.reply("❌ Изображение слишком большое. Максимальный размер: 20MB");
       return;
     }
 
     try {
-      // Скачиваем файл
       const fileLink = await ctx.telegram.getFileLink(fileId);
       const rawDir = path.join(__dirname, "../data/raw");
       if (!fs.existsSync(rawDir)) fs.mkdirSync(rawDir, { recursive: true });
@@ -814,7 +822,6 @@ export function startAdminBot() {
 
       uploadStates.set(ctx.from!.id, { step: "awaiting_category", filename: fileName, filePath });
 
-      // Получаем список категорий первого уровня
       const catRes = await pool.query("SELECT id, name FROM categories WHERE parent_id IS NULL ORDER BY name");
       const categories = catRes.rows;
       const buttons = categories.map((c: any) => [c.name]);
@@ -831,7 +838,6 @@ export function startAdminBot() {
     }
   });
 
-  // --- Удаление документа ---
   type DeleteState = { step: string; docs?: any[] };
   const deleteStates = new Map<number, DeleteState>();
 
@@ -862,7 +868,6 @@ export function startAdminBot() {
       await ctx.reply(
         "Выберите номер документа для удаления (отправьте число):\n\n" + list
       );
-      // Сохраняем список документов для пользователя
       deleteStates.set(ctx.from!.id, { step: "awaiting_doc_number", docs: res.rows });
     } catch (e) {
       console.error("Ошибка при получении списка документов для удаления:", e);
@@ -871,11 +876,9 @@ export function startAdminBot() {
     }
   });
 
-  // --- Управление категориями ---
   type CategoryState = { step: string; categories?: any[]; selectedId?: number };
   const categoryStates = new Map<number, CategoryState>();
 
-  // Обработчик для 'Категории' (множественное число)
   bot.hears("Категории", async (ctx: Context) => {
     if (!(await isAdminFromDB(ctx))) return;
     try {
@@ -900,7 +903,6 @@ export function startAdminBot() {
     }
   });
 
-  // --- Перемещение документа между категориями ---
   type MoveState = { step: string; docs?: any[]; categories?: any[]; selectedDocId?: number };
   const moveStates = new Map<number, MoveState>();
 
@@ -931,7 +933,6 @@ export function startAdminBot() {
     }
   });
 
-  // --- Поиск по документам ---
   type SearchState = { step: string };
   const searchStates = new Map<number, SearchState>();
 
@@ -940,7 +941,6 @@ export function startAdminBot() {
     if (!ctx.message || !("text" in ctx.message)) return;
     const text = ctx.message.text.trim();
 
-    // --- Пагинация ---
     const pagState = paginationStates.get(ctx.from!.id);
     if (pagState) {
       if (text === "➡️ Далее") {
@@ -971,7 +971,6 @@ export function startAdminBot() {
       }
     }
 
-    // --- Поиск с пагинацией ---
     const searchState = searchStates.get(ctx.from!.id);
     if (searchState && searchState.step === "awaiting_query") {
       const query = text;
@@ -991,7 +990,6 @@ export function startAdminBot() {
       return;
     }
 
-    // 1. Удаление документа
     const delState = deleteStates.get(ctx.from!.id);
     if (delState && delState.step === "awaiting_doc_number" && delState.docs) {
       const num = parseInt(text, 10);
@@ -1001,14 +999,12 @@ export function startAdminBot() {
         return;
       }
       const doc = docs[num - 1];
-      // Запрашиваем подтверждение
       await ctx.reply(`Вы уверены, что хотите удалить документ '${doc.original_name || doc.filename}'?`, Markup.keyboard([["Да"], ["Нет"]]).oneTime().resize());
       confirmStates.set(ctx.from!.id, { type: 'document', id: doc.id, name: doc.original_name || doc.filename });
       deleteStates.delete(ctx.from!.id);
       return;
     }
 
-    // 2. Загрузка документа (категории и новая категория)
     const state = uploadStates.get(ctx.from!.id);
     if (state) {
       if (state.step === "awaiting_category") {
@@ -1040,7 +1036,6 @@ export function startAdminBot() {
         
         await logAdminAction(ctx, "upload_document", "document", null, state.filename ?? null, `category: ${catName}`);
         
-        // Запускаем автоматическую обработку документа
         try {
           const processResult = await autoDocumentProcessor.processNewDocument(documentId);
           if (processResult.success) {
@@ -1076,7 +1071,6 @@ export function startAdminBot() {
         await ctx.reply(`✅ Категория '${newCat}' создана и документ '${state.filename}' загружен.\nТип: ${type2}\nКатегория: ${newCat}\n\n🔄 Начинаю автоматическую обработку...`,
           Markup.removeKeyboard());
         
-        // Запускаем автоматическую обработку документа
         try {
           const processResult = await autoDocumentProcessor.processNewDocument(documentId2);
           if (processResult.success) {
@@ -1094,7 +1088,6 @@ export function startAdminBot() {
       }
     }
 
-    // --- Перемещение документа ---
     const moveState = moveStates.get(ctx.from!.id);
     if (moveState) {
       if (moveState.step === "awaiting_doc_number" && moveState.docs) {
@@ -1105,7 +1098,6 @@ export function startAdminBot() {
           return;
         }
         const doc = docs[num - 1];
-        // Получаем список категорий
         const catRes = await pool.query("SELECT id, name FROM categories ORDER BY name");
         if (catRes.rows.length === 0) {
           await ctx.reply("Нет категорий для перемещения.");
@@ -1134,7 +1126,6 @@ export function startAdminBot() {
       }
     }
 
-    // --- Категории ---
     const catState = categoryStates.get(ctx.from!.id);
     if (catState) {
       const text = ctx.message.text.trim();
@@ -1161,7 +1152,6 @@ export function startAdminBot() {
         return;
       }
       if (catState.step === "main" && text.startsWith("-")) {
-        // Удаление категории
         const cats = catState.categories || [];
         if (cats.length === 0) {
           await ctx.reply("Нет категорий для удаления.");
@@ -1181,21 +1171,18 @@ export function startAdminBot() {
           return;
         }
         const cat = cats[num - 1];
-        // Проверяем, есть ли документы в категории
         const docs = await pool.query("SELECT 1 FROM documents WHERE category_id = $1 LIMIT 1", [cat.id]);
         if (docs.rows.length > 0) {
           await ctx.reply("⛔️ В категории есть документы. Сначала удалите или переместите их.");
           categoryStates.delete(ctx.from!.id);
           return;
         }
-        // Запрашиваем подтверждение
         await ctx.reply(`Вы уверены, что хотите удалить категорию '${cat.name}'?`, Markup.keyboard([["Да"], ["Нет"]]).oneTime().resize());
         confirmStates.set(ctx.from!.id, { type: 'category', id: cat.id, name: cat.name });
         categoryStates.delete(ctx.from!.id);
         return;
       }
       if (catState.step === "main" && text.startsWith("✏️")) {
-        // Переименование категории
         const cats = catState.categories || [];
         if (cats.length === 0) {
           await ctx.reply("Нет категорий для переименования.");
@@ -1229,7 +1216,6 @@ export function startAdminBot() {
         categoryStates.delete(ctx.from!.id);
         return;
       }
-      // Если пользователь нажал "Меню" — сбросить состояние
       if (text === "Меню") {
         categoryStates.delete(ctx.from!.id);
         await ctx.reply("Главное меню:", Markup.keyboard([
@@ -1242,7 +1228,6 @@ export function startAdminBot() {
       }
     }
 
-    // --- Управление админами ---
     const adminState = adminStates.get(ctx.from!.id);
     if (adminState) {
       if (adminState.step === "adding_admin") {
@@ -1277,7 +1262,6 @@ export function startAdminBot() {
         }
         return;
       }
-      // Если пользователь нажал "Назад в главное меню" — сбросить состояние
       if (text === "Назад в главное меню") {
         adminStates.delete(ctx.from!.id);
         await ctx.reply(
@@ -1288,10 +1272,96 @@ export function startAdminBot() {
       }
     }
 
-    // --- Управление доступом к документам ---
+    if (text === "📊 Обновить статистику") {
+      try {
+        const { requestQueue } = await import("../utils/requestQueue");
+        const stats = requestQueue.getStats();
+        
+        const queueMessage = `📊 *Статистика очереди запросов (обновлено)*
+
+*Текущая статистика:*
+• Всего запросов: ${stats.totalRequests}
+• Активных запросов: ${stats.activeRequests}
+• В очереди: ${stats.queuedRequests}
+• Среднее время ожидания: ${stats.averageWaitTime}ms
+• Максимальное время ожидания: ${stats.maxWaitTime}ms
+
+*Статус системы:*
+• Очередь: ${stats.queuedRequests > 0 ? '🟡 Загружена' : '🟢 Свободна'}
+• Ollama: ${stats.activeRequests > 0 ? '🟡 Обрабатывает' : '🟢 Готова'}
+
+*Рекомендации:*
+${stats.queuedRequests > 10 ? '⚠️ Высокая нагрузка - рассмотрите увеличение ресурсов' : '✅ Нагрузка в норме'}`;
+
+        const queueMenu = Markup.keyboard([
+          ["📊 Обновить статистику", "🧹 Очистить очередь"],
+          ["⚙️ Настройки очереди", "Назад в главное меню"]
+        ]).resize();
+
+        await ctx.reply(queueMessage, {
+          parse_mode: 'Markdown',
+          ...queueMenu
+        });
+        
+      } catch (error) {
+        console.error("Ошибка при обновлении статистики очереди:", error);
+        await ctx.reply("❌ Ошибка при обновлении статистики очереди");
+      }
+      return;
+    }
+
+    if (text === "🧹 Очистить очередь") {
+      try {
+        const { requestQueue } = await import("../utils/requestQueue");
+        requestQueue.clearQueue();
+        
+        await ctx.reply("🧹 Очередь запросов очищена администратором");
+        
+        const queueMenu = Markup.keyboard([
+          ["📊 Обновить статистику", "🧹 Очистить очередь"],
+          ["⚙️ Настройки очереди", "Назад в главное меню"]
+        ]).resize();
+
+        await ctx.reply("Выберите действие:", queueMenu);
+        
+      } catch (error) {
+        console.error("Ошибка при очистке очереди:", error);
+        await ctx.reply("❌ Ошибка при очистке очереди");
+      }
+      return;
+    }
+
+    if (text === "⚙️ Настройки очереди") {
+      const settingsMessage = `⚙️ *Настройки очереди запросов*
+
+*Текущие параметры:*
+• Максимум одновременных запросов: 3
+• Максимум запросов в очереди: 20
+• Таймаут запроса: 2 минуты
+
+*Рекомендации для презентации:*
+• При высокой нагрузке увеличьте лимит одновременных запросов
+• Настройте таймауты в зависимости от модели Ollama
+• Мониторьте статистику каждые 5-10 минут
+
+*Изменение параметров:*
+Для изменения параметров отредактируйте файл \`src/utils/requestQueue.ts\`
+и перезапустите бота.`;
+
+      const settingsMenu = Markup.keyboard([
+        ["📊 Обновить статистику", "🧹 Очистить очередь"],
+        ["⚙️ Настройки очереди", "Назад в главное меню"]
+      ]).resize();
+
+      await ctx.reply(settingsMessage, {
+        parse_mode: 'Markdown',
+        ...settingsMenu
+      });
+      return;
+    }
+
     const accessState = accessStates.get(ctx.from!.id);
     if (accessState) {
-      // Выбор документа для предоставления доступа
       if (accessState.step === "selecting_document" && accessState.documents) {
         const num = parseInt(text, 10);
         const docs = accessState.documents;
@@ -1308,7 +1378,6 @@ export function startAdminBot() {
         return;
       }
 
-      // Ввод username для предоставления доступа
       if (accessState.step === "awaiting_username" && accessState.selectedDocId) {
         const username = text;
         if (username === "Отмена") {
@@ -1328,7 +1397,6 @@ export function startAdminBot() {
         return;
       }
 
-      // Выбор документа для отзыва доступа
       if (accessState.step === "selecting_document_for_revoke" && accessState.documents) {
         const num = parseInt(text, 10);
         const docs = accessState.documents;
@@ -1338,7 +1406,6 @@ export function startAdminBot() {
         }
         const doc = docs[num - 1];
         
-        // Получаем список пользователей с доступом к этому документу
         const accessList = await getDocumentAccessList(doc.id);
         if (!accessList.success || accessList.accessList.length === 0) {
           await ctx.reply("У этого документа нет пользователей с доступом.", ACCESS_MENU);
@@ -1363,7 +1430,6 @@ export function startAdminBot() {
         return;
       }
 
-      // Выбор пользователя для отзыва доступа
       if (accessState.step === "selecting_user_for_revoke" && accessState.accessList && accessState.selectedDocId) {
         const num = parseInt(text, 10);
         const accessList = accessState.accessList;
@@ -1384,7 +1450,6 @@ export function startAdminBot() {
         return;
       }
 
-      // Выбор документа для просмотра списка доступа
       if (accessState.step === "selecting_document_for_list" && accessState.documents) {
         const num = parseInt(text, 10);
         const docs = accessState.documents;
@@ -1413,7 +1478,6 @@ export function startAdminBot() {
         return;
       }
 
-      // Массовое предоставление доступа ко всем документам
       if (accessState.step === "granting_all_access") {
         if (text === "Отмена") {
           accessStates.delete(ctx.from!.id);
@@ -1437,7 +1501,6 @@ export function startAdminBot() {
         return;
       }
 
-      // Массовый отзыв доступа ко всем документам
       if (accessState.step === "revoking_all_access") {
         if (text === "Отмена") {
           accessStates.delete(ctx.from!.id);
@@ -1461,14 +1524,12 @@ export function startAdminBot() {
         return;
       }
 
-      // Если пользователь нажал "Отмена" — сбросить состояние
       if (text === "Отмена") {
         accessStates.delete(ctx.from!.id);
         await ctx.reply("Действие отменено.", ACCESS_MENU);
         return;
       }
 
-      // Если пользователь нажал "Назад в главное меню" — сбросить состояние
       if (text === "Назад в главное меню") {
         accessStates.delete(ctx.from!.id);
         await ctx.reply(
@@ -1479,12 +1540,10 @@ export function startAdminBot() {
       }
     }
 
-    // --- Подтверждение удаления ---
     if (confirmStates.has(ctx.from!.id)) {
       if (text === "Да") {
         const conf = confirmStates.get(ctx.from!.id)!;
         if (conf.type === 'document') {
-          // Удаляем документ
           const res = await pool.query("SELECT filename FROM documents WHERE id = $1", [conf.id]);
           await pool.query("DELETE FROM documents WHERE id = $1", [conf.id]);
           if (res.rows.length && fs.existsSync(res.rows[0].filename)) {
@@ -1506,12 +1565,10 @@ export function startAdminBot() {
       }
     }
 
-    // --- Обработка ключа подтверждения для перезагрузки ---
     if (restartStates.has(ctx.from!.id)) {
       const restartState = restartStates.get(ctx.from!.id)!;
       if (restartState.waitingForKey) {
         if (text === "0000") {
-          // Ключ подтвержден, выполняем перезагрузку
           restartStates.delete(ctx.from!.id);
           
           try {
@@ -1551,19 +1608,16 @@ export function startAdminBot() {
           }
           return;
         } else if (text === "Отмена") {
-          // Отмена перезагрузки
           restartStates.delete(ctx.from!.id);
           await ctx.reply("❌ Перезагрузка отменена.", SYSTEM_MENU);
           return;
         } else {
-          // Неверный ключ
           await ctx.reply("❌ Неверный ключ подтверждения. Введите 0000 или нажмите 'Отмена'.");
           return;
         }
       }
     }
 
-    // Универсальный логгер для диагностики текстовых сообщений
     bot.on("text", async (ctx) => {
       if (!(await isAdminFromDB(ctx))) return;
       if (ctx.message && "text" in ctx.message) {

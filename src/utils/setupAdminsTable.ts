@@ -6,7 +6,6 @@ export async function setupAdminsTable() {
   try {
     console.log("Создание таблицы admins...");
     
-    // Проверяем, существует ли таблица
     const checkResult = await pool.query(`
       SELECT table_name 
       FROM information_schema.tables 
@@ -18,11 +17,9 @@ export async function setupAdminsTable() {
       return;
     }
     
-    // Читаем SQL файл
     const sqlPath = path.join(__dirname, "create_admins_table.sql");
     const sql = fs.readFileSync(sqlPath, "utf8");
     
-    // Выполняем SQL
     await pool.query(sql);
     
     console.log("✅ Таблица admins успешно создана!");

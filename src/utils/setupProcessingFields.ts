@@ -4,7 +4,6 @@ async function setupProcessingFields() {
   try {
     console.log("🔧 Настройка полей для отслеживания обработки документов...");
 
-    // Выполняем SQL команды напрямую
     const commands = [
       "ALTER TABLE documents ADD COLUMN IF NOT EXISTS processed BOOLEAN DEFAULT NULL",
       "ALTER TABLE documents ADD COLUMN IF NOT EXISTS processed_at TIMESTAMP DEFAULT NULL",
@@ -15,7 +14,6 @@ async function setupProcessingFields() {
 
     console.log(`📝 Найдено ${commands.length} SQL команд для выполнения`);
 
-    // Выполняем каждую команду
     for (let i = 0; i < commands.length; i++) {
       const command = commands[i];
       
@@ -27,11 +25,9 @@ async function setupProcessingFields() {
               } catch (error) {
           const errorMessage = error instanceof Error ? error.message : 'Неизвестная ошибка';
           console.log(`⚠️ Ошибка в команде ${i + 1}: ${errorMessage}`);
-          // Продолжаем выполнение других команд
         }
     }
 
-    // Обновляем существующие документы, помечая их как обработанные
     console.log("\n🔄 Обновляю статус существующих документов...");
     try {
       const updateResult = await pool.query(`
@@ -50,7 +46,6 @@ async function setupProcessingFields() {
       console.log(`⚠️ Ошибка обновления статуса: ${errorMessage}`);
     }
 
-    // Проверяем результат
     console.log("\n📊 Проверяем текущий статус документов...");
     const statusResult = await pool.query(`
       SELECT 
@@ -70,7 +65,6 @@ async function setupProcessingFields() {
 
     console.log("\n✅ Настройка полей обработки завершена!");
     
-    // Закрываем соединение с базой
     await pool.end();
 
   } catch (error) {
@@ -79,5 +73,4 @@ async function setupProcessingFields() {
   }
 }
 
-// Запускаем настройку
 setupProcessingFields();

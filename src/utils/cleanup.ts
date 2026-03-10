@@ -207,7 +207,6 @@ export async function optimizeDatabase(): Promise<{
   try {
     console.log("🔧 Начинаем оптимизацию базы данных...");
 
-    // VACUUM для освобождения места
     await pool.query("VACUUM ANALYZE search_logs");
     await pool.query("VACUUM ANALYZE user_search_history");
     await pool.query("VACUUM ANALYZE document_access");
@@ -229,7 +228,6 @@ export async function optimizeDatabase(): Promise<{
   }
 }
 
-// Экспортируем для использования в других модулях
 export default {
   cleanupOldSearchLogs,
   cleanupOldUserHistory,

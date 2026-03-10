@@ -62,7 +62,6 @@ export async function getDocumentByOriginalName(originalName: string): Promise<D
  */
 export function documentFileExists(documentInfo: DocumentInfo): boolean {
   try {
-    // Если filename содержит только имя файла, добавляем путь к raw директории
     let filePath = documentInfo.filename;
     if (!filePath.includes('/') && !filePath.includes('\\')) {
       filePath = path.join(__dirname, '../data/raw', filePath);
@@ -82,7 +81,6 @@ export function getDocumentFileSize(documentInfo: DocumentInfo): number {
     if (!documentFileExists(documentInfo)) {
       return 0;
     }
-    // Если filename содержит только имя файла, добавляем путь к raw директории
     let filePath = documentInfo.filename;
     if (!filePath.includes('/') && !filePath.includes('\\')) {
       filePath = path.join(__dirname, '../data/raw', filePath);
@@ -145,22 +143,18 @@ export function createDownloadableCopy(documentInfo: DocumentInfo): string | nul
       return null;
     }
     
-    // Создаем временную директорию если её нет
     const tempDir = path.join(__dirname, '../../temp');
     if (!fs.existsSync(tempDir)) {
       fs.mkdirSync(tempDir, { recursive: true });
     }
     
-    // Создаем временный файл с оригинальным именем
     const tempPath = path.join(tempDir, documentInfo.original_name);
     
-    // Определяем правильный путь к исходному файлу
     let sourcePath = documentInfo.filename;
     if (!sourcePath.includes('/') && !sourcePath.includes('\\')) {
       sourcePath = path.join(__dirname, '../data/raw', sourcePath);
     }
     
-    // Копируем файл
     fs.copyFileSync(sourcePath, tempPath);
     
     return tempPath;

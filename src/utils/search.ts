@@ -18,17 +18,14 @@ function getQueryEmbedding(text: string): number[] {
  * @returns Массив из трёх наиболее релевантных уникальных чанков (или меньше, если найдено меньше)
  */
 export async function searchInstructions(query: string) {
-  // Получаем эмбеддинг запроса
   let embedding: number[];
   try {
     embedding = getQueryEmbedding(query);
   } catch (e) {
     console.error("Ошибка получения эмбеддинга запроса:", e);
-    // Fallback на ILIKE
     return fallbackSearch(query);
   }
 
-  // Векторный поиск
   const res = await pool.query(
     `SELECT *, embedding <#> $1 AS distance
      FROM instruction_chunks
@@ -39,7 +36,6 @@ export async function searchInstructions(query: string) {
   );
 
   if (res.rows.length > 0) {
-    // Фильтруем только уникальные по content
     const seen = new Set<string>();
     const unique = [];
     for (const chunk of res.rows) {
@@ -56,7 +52,6 @@ export async function searchInstructions(query: string) {
     return unique;
   }
 
-  // Fallback на ILIKE, если ничего не найдено
   return fallbackSearch(query);
 }
 

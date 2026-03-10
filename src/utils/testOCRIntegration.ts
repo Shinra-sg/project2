@@ -9,7 +9,6 @@ async function testOCRIntegration() {
   try {
     console.log(`🖼️ Тестирую обработку изображения: ${testImagePath}`);
     
-    // Тестируем полную интеграцию через parseDocument
     const result = await parseDocument(testImagePath);
     
     console.log('✅ Изображение успешно обработано через систему парсинга!');
@@ -31,7 +30,6 @@ async function testOCRIntegration() {
   }
 }
 
-// Запускаем тест если файл вызван напрямую
 if (require.main === module) {
   testOCRIntegration().catch(console.error);
 }

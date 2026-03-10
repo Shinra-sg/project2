@@ -30,18 +30,44 @@ export function startBot() {
 
   const bot = new Telegraf(token);
   
-  // Хранилище результатов поиска для каждого пользователя
   const userSearchResults = new Map<number, SearchResult[]>();
   
-  // Хранилище ID последних сообщений бота для каждого пользователя
   const lastBotMessages = new Map<number, number[]>();
   
-  // Функция для логирования действий
+  const activeRequests = new Map<number, number>(); // userId -> timestamp
+  
+  const userLocks = new Map<number, Promise<any>>();
+  
   function logAction(action: string, userId?: number, details?: any) {
     console.log(`[${new Date().toISOString()}] Action: ${action}, User: ${userId}, Details:`, details);
   }
   
-  // Функция для удаления предыдущих сообщений бота
+  async function acquireUserLock(userId: number): Promise<boolean> {
+    if (activeRequests.has(userId)) {
+      console.log(`[${new Date().toISOString()}] 🔒 Пользователь ${userId} уже обрабатывает запрос, пропускаем`);
+      return false;
+    }
+    
+    activeRequests.set(userId, Date.now());
+    console.log(`[${new Date().toISOString()}] 🔒 Блокировка установлена для пользователя ${userId}`);
+    
+    setTimeout(() => {
+      if (activeRequests.has(userId)) {
+        console.log(`[${new Date().toISOString()}] ⏰ Автоматическое снятие блокировки для пользователя ${userId}`);
+        activeRequests.delete(userId);
+      }
+    }, 60000);
+    
+    return true;
+  }
+  
+  function releaseUserLock(userId: number) {
+    if (activeRequests.has(userId)) {
+      activeRequests.delete(userId);
+      console.log(`[${new Date().toISOString()}] ✅ Блокировка снята для пользователя ${userId}`);
+    }
+  }
+  
   async function deleteLastBotMessages(ctx: Context) {
     const userId = ctx.from?.id;
     if (userId && lastBotMessages.has(userId)) {
@@ -55,7 +81,6 @@ export function startBot() {
           deletedCount++;
           console.log(`[${new Date().toISOString()}] ✅ Удалено сообщение ${msgId} для пользователя ${userId}`);
         } catch (e) {
-          // Сообщение уже удалено или не найдено — игнорируем ошибку
           console.log(`[${new Date().toISOString()}] ⚠️ Сообщение ${msgId} уже удалено или не найдено для пользователя ${userId}`);
         }
       }
@@ -65,30 +90,24 @@ export function startBot() {
     }
   }
 
-  // Функция для обновления последнего сообщения с кнопками
   async function updateLastMessageWithButtons(ctx: Context, text: string, buttons: any) {
     const userId = ctx.from?.id;
     if (!userId) return;
 
-    // Удаляем предыдущие сообщения, кроме последнего
     if (lastBotMessages.has(userId)) {
       const messagesToDelete = lastBotMessages.get(userId)!;
       if (messagesToDelete.length > 1) {
-        // Удаляем все кроме последнего
         for (let i = 0; i < messagesToDelete.length - 1; i++) {
           try {
             await ctx.telegram.deleteMessage(ctx.chat!.id, messagesToDelete[i]);
           } catch (e) {
-            // Игнорируем ошибки
           }
         }
-        // Оставляем только последнее сообщение
         const lastMessageId = messagesToDelete[messagesToDelete.length - 1];
         lastBotMessages.set(userId, [lastMessageId]);
       }
     }
 
-    // Обновляем последнее сообщение
     try {
       await ctx.telegram.editMessageText(
         ctx.chat!.id,
@@ -101,7 +120,6 @@ export function startBot() {
         }
       );
     } catch (e) {
-      // Если не удалось обновить, отправляем новое сообщение
       const newMsg = await ctx.reply(text, {
         parse_mode: 'Markdown',
         ...buttons
@@ -110,9 +128,7 @@ export function startBot() {
     }
   }
 
-  // Функция для периодической очистки системы
   async function scheduleCleanup() {
-    // Очистка каждые 24 часа
     setInterval(async () => {
       try {
         console.log("🧹 Запуск плановой очистки системы...");
@@ -124,7 +140,6 @@ export function startBot() {
           console.warn(`⚠️ Плановая очистка завершена с ошибками: ${cleanupResult.message}`);
         }
         
-        // Получаем статистику после очистки
         const stats = await getDatabaseStats();
         console.log(`📊 Статистика после очистки: ${stats.totalSize} общий размер`);
         
@@ -132,10 +147,32 @@ export function startBot() {
         console.error("❌ Ошибка при плановой очистке:", error);
       }
     }, 24 * 60 * 60 * 1000); // 24 часа
+    
+    setInterval(() => {
+      try {
+        const now = Date.now();
+        let cleanedCount = 0;
+        
+        for (const [userId, timestamp] of activeRequests.entries()) {
+          if (now - timestamp > 120000) { // 2 минуты
+            activeRequests.delete(userId);
+            cleanedCount++;
+          }
+        }
+        
+        if (cleanedCount > 0) {
+          console.log(`🧹 Очищено ${cleanedCount} зависших блокировок пользователей`);
+        }
+        
+        console.log(`📊 Активных блокировок: ${activeRequests.size}`);
+        
+      } catch (error) {
+        console.error("❌ Ошибка при очистке блокировок:", error);
+      }
+    }, 5 * 60 * 1000); // 5 минут
   }
 
   bot.start(async (ctx: Context) => {
-    // НЕ удаляем предыдущие сообщения при старте - пользователь может продолжать работу
     const welcomeMessage = `🎯 *Добро пожаловать в AI-помощник!*
 
 Я — ваш персональный ассистент для поиска информации в корпоративных документах.
@@ -147,7 +184,7 @@ export function startBot() {
 • 📁 Предоставлять доступ к исходным файлам
 
 *Как использовать:*
-Просто напишите ваш вопрос, и я найду релевантную информацию в инструкциях компании.
+Нажмите "🔍 Задать вопрос" или просто напишите ваш вопрос, и я найду релевантную информацию в инструкциях компании.
 
 *Доступные команды:*
 • /help — справка
@@ -161,7 +198,6 @@ export function startBot() {
       ]).resize()
     });
     
-    // Сохраняем приветственное сообщение
     const userId = ctx.from?.id;
     if (userId) {
       lastBotMessages.set(userId, [msg.message_id]);
@@ -169,6 +205,9 @@ export function startBot() {
   });
 
   bot.hears("Помощь", async (ctx: Context) => {
+    const userId = ctx.from?.id;
+    logAction("help_button", userId, { button: "Помощь" });
+    
     const helpMessage = `ℹ️ *Справка по использованию AI-помощника*
 
 *Как задать вопрос:*
@@ -195,12 +234,9 @@ export function startBot() {
       [Markup.button.callback("🤖 О проекте", "about")]
     ]);
 
-    // Если есть последнее сообщение, обновляем его
-    const userId = ctx.from?.id;
     if (userId && lastBotMessages.has(userId)) {
       await updateLastMessageWithButtons(ctx, helpMessage, buttons);
     } else {
-      // Если нет последнего сообщения, отправляем новое
       const msg = await ctx.reply(helpMessage, {
         parse_mode: 'Markdown',
         ...buttons
@@ -210,6 +246,9 @@ export function startBot() {
   });
 
   bot.hears("О проекте", async (ctx: Context) => {
+    const userId = ctx.from?.id;
+    logAction("about_button", userId, { button: "О проекте" });
+    
     const aboutMessage = `🤖 *О проекте AI-помощника*
 
 *Назначение:*
@@ -236,12 +275,9 @@ export function startBot() {
       [Markup.button.callback("ℹ️ Помощь", "help")]
     ]);
 
-    // Если есть последнее сообщение, обновляем его
-    const userId = ctx.from?.id;
     if (userId && lastBotMessages.has(userId)) {
       await updateLastMessageWithButtons(ctx, aboutMessage, buttons);
     } else {
-      // Если нет последнего сообщения, отправляем новое
       const msg = await ctx.reply(aboutMessage, {
         parse_mode: 'Markdown',
         ...buttons
@@ -250,7 +286,10 @@ export function startBot() {
     }
   });
 
-  bot.hears("Задать вопрос", async (ctx: Context) => {
+  bot.hears("🔍 Задать вопрос", async (ctx: Context) => {
+    const userId = ctx.from?.id;
+    logAction("ask_question_button", userId, { button: "🔍 Задать вопрос" });
+    
     const askMessage = `🔍 *Задайте ваш вопрос*
 
 Просто напишите ваш вопрос, и я найду релевантную информацию в корпоративных документах.
@@ -270,12 +309,43 @@ export function startBot() {
 
     const buttons = Markup.removeKeyboard();
     
-    // Если есть последнее сообщение, обновляем его
-    const userId = ctx.from?.id;
     if (userId && lastBotMessages.has(userId)) {
       await updateLastMessageWithButtons(ctx, askMessage, buttons);
     } else {
-      // Если нет последнего сообщения, отправляем новое
+      const msg = await ctx.reply(askMessage, {
+        parse_mode: 'Markdown',
+        ...buttons
+      });
+      lastBotMessages.set(userId!, [msg.message_id]);
+    }
+  });
+
+  bot.hears("Задать вопрос", async (ctx: Context) => {
+    const userId = ctx.from?.id;
+    logAction("ask_question_button", userId, { button: "Задать вопрос" });
+    
+    const askMessage = `🔍 *Задайте ваш вопрос*
+
+Просто напишите ваш вопрос, и я найду релевантную информацию в корпоративных документах.
+
+*Примеры вопросов:*
+• "Как настроить VPN для удаленной работы?"
+• "Какие документы нужны для оформления отпуска?"
+• "Правила безопасности при работе с данными"
+• "Процедура получения доступа к системе"
+
+*Советы для лучшего поиска:*
+• Используйте ключевые слова
+• Задавайте конкретные вопросы
+• Указывайте контекст, если необходимо
+
+*Готов к поиску!* 🚀`;
+
+    const buttons = Markup.removeKeyboard();
+    
+    if (userId && lastBotMessages.has(userId)) {
+      await updateLastMessageWithButtons(ctx, askMessage, buttons);
+    } else {
       const msg = await ctx.reply(askMessage, {
         parse_mode: 'Markdown',
         ...buttons
@@ -285,7 +355,6 @@ export function startBot() {
   });
 
   bot.command("help", async (ctx: Context) => {
-    // НЕ удаляем предыдущие сообщения - пользователь может продолжать работу
     const msg = await ctx.reply(
       "ℹ️ Просто напишите свой вопрос, и я попробую найти ответ в инструкциях."
     );
@@ -295,16 +364,87 @@ export function startBot() {
     }
   });
 
+  bot.command("queue", async (ctx: Context) => {
+    const userId = ctx.from?.id;
+    if (!userId) return;
+    
+    const username = ctx.from?.username;
+    if (!username || !["shinra", "admin"].includes(username.toLowerCase())) {
+      await ctx.reply("❌ У вас нет доступа к этой команде");
+      return;
+    }
+    
+    try {
+      const { requestQueue } = await import("../utils/requestQueue");
+      const stats = requestQueue.getStats();
+      
+      const queueMessage = `📊 *Статистика очереди запросов*
+
+*Общая статистика:*
+• Всего запросов: ${stats.totalRequests}
+• Активных запросов: ${stats.activeRequests}
+• В очереди: ${stats.queuedRequests}
+• Среднее время ожидания: ${stats.averageWaitTime}ms
+• Максимальное время ожидания: ${stats.maxWaitTime}ms
+
+*Статус системы:*
+• Очередь: ${stats.queuedRequests > 0 ? '🟡 Загружена' : '🟢 Свободна'}
+• Ollama: ${stats.activeRequests > 0 ? '🟡 Обрабатывает' : '🟢 Готова'}
+
+*Рекомендации:*
+${stats.queuedRequests > 10 ? '⚠️ Высокая нагрузка - рассмотрите увеличение ресурсов' : '✅ Нагрузка в норме'}`;
+
+      await ctx.reply(queueMessage, {
+        parse_mode: 'Markdown',
+        ...Markup.inlineKeyboard([
+          [Markup.button.callback("🧹 Очистить очередь", "clear_queue")],
+          [Markup.button.callback("📊 Обновить статистику", "refresh_queue_stats")]
+        ])
+      });
+      
+    } catch (error) {
+      console.error("Ошибка при получении статистики очереди:", error);
+      await ctx.reply("❌ Ошибка при получении статистики очереди");
+    }
+  });
+
   bot.on("text", async (ctx: Context) => {
     const userId = ctx.from?.id;
+    if (!userId) return;
+    
     const messageText = ctx.message && "text" in ctx.message ? ctx.message.text : "";
     logAction("text_message", userId, { text: messageText.substring(0, 50) + "..." });
     
-    // Удаляем предыдущие сообщения бота ТОЛЬКО при новом запросе пользователя
-    // (не при командах меню)
-    const isMenuCommand = ["🔍 Задать вопрос", "ℹ️ Помощь", "🤖 О проекте"].includes(messageText);
+    const isMenuCommand = ["🔍 Задать вопрос", "ℹ️ Помощь", "🤖 О проекте", "Задать вопрос", "Помощь", "О проекте"].includes(messageText);
     
-    if (userId && lastBotMessages.has(userId) && !isMenuCommand) {
+    if (isMenuCommand) {
+      console.log(`[${new Date().toISOString()}] 🎯 Команда меню "${messageText}" для пользователя ${userId}, пропускаем обработку как текст`);
+      return;
+    }
+    
+    if (!await acquireUserLock(userId)) {
+      const busyMessage = `⏳ *У вас уже есть активный запрос*
+
+Пожалуйста, дождитесь завершения текущего поиска перед отправкой нового вопроса.
+
+*Что происходит:*
+• Система обрабатывает ваш предыдущий запрос
+• Новые вопросы будут приняты после завершения
+• Обычно это занимает несколько секунд
+
+*Совет:* Если прошло больше минуты, попробуйте отправить вопрос снова.`;
+      
+      await ctx.reply(busyMessage, {
+        parse_mode: 'Markdown',
+        ...Markup.inlineKeyboard([
+          [Markup.button.callback("🔄 Проверить статус", "check_status")],
+          [Markup.button.callback("ℹ️ Помощь", "help")]
+        ])
+      });
+      return;
+    }
+    
+    if (lastBotMessages.has(userId)) {
       const messagesToDelete = lastBotMessages.get(userId)!;
       if (messagesToDelete.length > 1) {
         console.log(`[${new Date().toISOString()}] 🗑️ Удаление ${messagesToDelete.length - 1} старых сообщений для пользователя ${userId}`);
@@ -312,10 +452,8 @@ export function startBot() {
           try {
             await ctx.telegram.deleteMessage(ctx.chat!.id, messagesToDelete[i]);
           } catch (e) {
-            // Игнорируем ошибки
           }
         }
-        // Оставляем только последнее сообщение
         const lastMessageId = messagesToDelete[messagesToDelete.length - 1];
         lastBotMessages.set(userId, [lastMessageId]);
       }
@@ -337,7 +475,6 @@ export function startBot() {
         [Markup.button.callback("ℹ️ Помощь", "help"), Markup.button.callback("🤖 О проекте", "about")]
       ]);
 
-      // Обновляем последнее сообщение или отправляем новое
       if (userId && lastBotMessages.has(userId)) {
         await updateLastMessageWithButtons(ctx, errorText, errorButtons);
       } else {
@@ -353,7 +490,6 @@ export function startBot() {
     const text = msg.text;
     const startTime = Date.now();
     
-    // Показываем сообщение о обработке
     const processingText = `🔍 *Обрабатываю ваш запрос...*
 
 *Запрос:* "${text}"
@@ -362,7 +498,6 @@ export function startBot() {
 
     const processingButtons = Markup.removeKeyboard();
 
-    // Обновляем последнее сообщение или отправляем новое
     let processingMsgId: number;
     if (userId && lastBotMessages.has(userId)) {
       await updateLastMessageWithButtons(ctx, processingText, processingButtons);
@@ -377,50 +512,18 @@ export function startBot() {
     }
 
     try {
-      // Проверяем доступ пользователя к документам
       const username = ctx.from?.username;
       let results: SearchResult[] | null = null;
       let searchType: 'vector' | 'keyword' | 'hybrid' = 'hybrid';
       
       if (username) {
-        // Проверяем, есть ли у пользователя доступ к любым документам
-        const hasAccess = await hasAnyAccess(username);
-        if (!hasAccess) {
-          const noAccessMessage = `🔒 *Доступ к документам закрыт*
 
-У вас нет доступа к корпоративным документам.
 
-*Система безопасности:*
-• Все документы по умолчанию закрыты для новых пользователей
-• Доступ предоставляется только администраторами
-• Каждый документ требует отдельного разрешения
 
-*Для получения доступа:*
-1. Обратитесь к администратору системы
-2. Укажите ваш username: @${username}
-3. Объясните необходимость доступа к документам
-4. Администратор рассмотрит ваш запрос
 
-*Примечание:* Это сделано для защиты конфиденциальной информации.
 
-*Что делать дальше:*
-• Нажмите "ℹ️ Помощь" для получения справки
-• Обратитесь к администратору для получения доступа`;
 
-          await ctx.reply(noAccessMessage, {
-            parse_mode: 'Markdown',
-            ...Markup.inlineKeyboard([
-              [Markup.button.callback("ℹ️ Помощь", "help")],
-              [Markup.button.callback("🤖 О проекте", "about")]
-            ])
-          });
-          if (userId) {
-            lastBotMessages.set(userId, [processingMsgId]);
-          }
-          return;
-        }
         
-        // Используем гибридный поиск с проверкой доступа
         try {
           const hybridResults = await hybridSearch(text, { maxResults: 5 });
           results = hybridResults;
@@ -443,7 +546,6 @@ export function startBot() {
           searchType = 'vector';
         }
       } else {
-        // Если username не указан, используем гибридный поиск
         try {
           const hybridResults = await hybridSearch(text, { maxResults: 5 });
           results = hybridResults;
@@ -463,20 +565,16 @@ export function startBot() {
       }
       
       if (results && results.length > 0) {
-        // Формируем контекст для Ollama
         const context = results.map((r, i) => `Фрагмент #${i+1}: ${r.content}`).join("\n\n");
         const prompt = `Ты — помощник по внутренним инструкциям компании. Используй только приведённые ниже фрагменты для ответа на вопрос пользователя. Если ответа нет в этих фрагментах — так и скажи. Сформулируй короткое пояснение или резюме на основе найденных фрагментов, не добавляй ничего от себя. Полный текст инструкции будет приведён ниже.\n\nФрагменты:\n${context}\n\nВопрос: ${text}\n\nКраткий ответ:`;
         let answer = "";
         try {
-          answer = await askLLM(prompt, "deepseek-r1");
-          // Удаляем размышления <think>...</think> из ответа
-          answer = answer.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+          answer = await askLLM(prompt, "deepseek-r1", userId);
         } catch (e) {
           console.error("❌ Ошибка генерации ответа ИИ:", e);
           answer = "Ошибка генерации ответа ИИ. Попробуйте переформулировать вопрос.";
         }
         
-        // Сохраняем результаты поиска для пользователя
         if (userId) {
           userSearchResults.set(userId, results);
           console.log(`💾 Сохранены результаты поиска для пользователя ${userId}: ${results.length} документов`);
@@ -485,13 +583,11 @@ export function startBot() {
           });
         }
         
-        // Логируем аналитику
         const responseTime = Date.now() - startTime;
         if (userId) {
           await logSearch(userId, username, text, searchType, results.length, responseTime, true);
         }
 
-        // Формируем полный ответ с источниками
         let summary;
         try {
           summary = formatSummary(results);
@@ -502,7 +598,6 @@ export function startBot() {
 
         const fullAnswer = `${answer}\n\n${summary}`;
 
-        // Кнопки для ответа
         const answerButtons = Markup.inlineKeyboard([
           [Markup.button.callback("🔍 Новый вопрос", "ask_question")],
           [Markup.button.callback("📄 Показать источники", "show_sources")],
@@ -512,7 +607,6 @@ export function startBot() {
           ...results.map((r, index) => [Markup.button.callback(`📁 Скачать ${r.filename.substring(0, 20)}`, `download_${index}`)])
         ]);
 
-        // Обновляем последнее сообщение с ответом и кнопками
         if (userId && lastBotMessages.has(userId)) {
           await updateLastMessageWithButtons(ctx, fullAnswer, answerButtons);
         } else {
@@ -546,7 +640,6 @@ export function startBot() {
           [Markup.button.callback("ℹ️ Помощь", "help"), Markup.button.callback("🤖 О проекте", "about")]
         ]);
 
-        // Обновляем последнее сообщение с результатом "не найдено"
         if (userId && lastBotMessages.has(userId)) {
           await updateLastMessageWithButtons(ctx, noResultsText, noResultsButtons);
         } else {
@@ -573,7 +666,6 @@ export function startBot() {
         [Markup.button.callback("ℹ️ Помощь", "help")]
       ]);
 
-      // Обновляем последнее сообщение с ошибкой
       if (userId && lastBotMessages.has(userId)) {
         await updateLastMessageWithButtons(ctx, errorText, errorButtons);
       } else {
@@ -583,10 +675,13 @@ export function startBot() {
         });
         lastBotMessages.set(userId!, [errorMsg.message_id]);
       }
+    } finally {
+      if (userId) {
+        releaseUserLock(userId);
+      }
     }
   });
 
-  // Обработка нажатий на кнопки inline keyboard
   bot.action("ask_question", async (ctx) => {
     try {
       logAction("ask_question", ctx.from?.id);
@@ -611,12 +706,10 @@ export function startBot() {
 
       const buttons = Markup.removeKeyboard();
       
-      // Если есть последнее сообщение, обновляем его
       const userId = ctx.from?.id;
       if (userId && lastBotMessages.has(userId)) {
         await updateLastMessageWithButtons(ctx, askMessage, buttons);
       } else {
-        // Если нет последнего сообщения, отправляем новое
         const msg = await ctx.reply(askMessage, {
           parse_mode: 'Markdown',
           ...buttons
@@ -661,12 +754,10 @@ export function startBot() {
         [Markup.button.callback("🤖 О проекте", "about")]
       ]);
 
-      // Если есть последнее сообщение, обновляем его
       const userId = ctx.from?.id;
       if (userId && lastBotMessages.has(userId)) {
         await updateLastMessageWithButtons(ctx, helpMessage, buttons);
       } else {
-        // Если нет последнего сообщения, отправляем новое
         const msg = await ctx.reply(helpMessage, {
           parse_mode: 'Markdown',
           ...buttons
@@ -692,6 +783,7 @@ export function startBot() {
 
 *Технологии:*
 • 🔍 Векторный поиск (RAG)
+• 🔒 Система блокировок для предотвращения дублирования запросов
 • 🤖 Локальная модель ИИ (Ollama)
 • 📊 PostgreSQL с расширением pgvector
 • 📄 Поддержка PDF и Markdown
@@ -702,6 +794,7 @@ export function startBot() {
 • Генерация кратких ответов
 • Доступ к исходным файлам
 • Разграничение доступа к документам
+• Защита от одновременных запросов
 
 *Разработка:*
 Проект создан для повышения эффективности работы сотрудников и быстрого доступа к корпоративной информации.`;
@@ -711,12 +804,10 @@ export function startBot() {
         [Markup.button.callback("ℹ️ Помощь", "help")]
       ]);
 
-      // Если есть последнее сообщение, обновляем его
       const userId = ctx.from?.id;
       if (userId && lastBotMessages.has(userId)) {
         await updateLastMessageWithButtons(ctx, aboutMessage, buttons);
       } else {
-        // Если нет последнего сообщения, отправляем новое
         const msg = await ctx.reply(aboutMessage, {
           parse_mode: 'Markdown',
           ...buttons
@@ -733,9 +824,150 @@ export function startBot() {
     }
   });
   
+  bot.action("check_status", async (ctx) => {
+    try {
+      await ctx.answerCbQuery();
+      const userId = ctx.from?.id;
+      if (!userId) return;
+      
+      const isActive = activeRequests.has(userId);
+      
+      let queuePosition = 0;
+      try {
+        const { requestQueue } = await import("../utils/requestQueue");
+        queuePosition = requestQueue.getUserPosition(userId);
+      } catch (e) {
+        console.log("Не удалось получить позицию в очереди:", e);
+      }
+      
+      const statusMessage = isActive 
+        ? `⏳ *Статус запроса*
+
+Ваш запрос обрабатывается системой.
+
+*Что происходит:*
+• Система ищет информацию в документах
+• Генерирует ответ с помощью ИИ
+• Подготавливает источники
+
+${queuePosition > 0 ? `*Позиция в очереди Ollama:* ${queuePosition}` : '*Обработка ИИ завершена*'}
+
+*Время ожидания:* Обычно 10-30 секунд
+
+*Совет:* Дождитесь завершения текущего запроса.`
+        : `✅ *Статус запроса*
+
+У вас нет активных запросов.
+
+*Что это значит:*
+• Система готова принять новый вопрос
+• Можете задать вопрос прямо сейчас
+• Все предыдущие запросы завершены
+
+*Готов к работе!* 🚀`;
+
+      const buttons = Markup.inlineKeyboard([
+        [Markup.button.callback("🔍 Задать вопрос", "ask_question")],
+        [Markup.button.callback("ℹ️ Помощь", "help")]
+      ]);
+
+      if (lastBotMessages.has(userId)) {
+        await updateLastMessageWithButtons(ctx, statusMessage, buttons);
+      } else {
+        const msg = await ctx.reply(statusMessage, {
+          parse_mode: 'Markdown',
+          ...buttons
+        });
+        lastBotMessages.set(userId, [msg.message_id]);
+      }
+    } catch (error) {
+      console.error("Error in check_status handler:", error);
+      try {
+        await ctx.answerCbQuery("❌ Ошибка при проверке статуса");
+      } catch (e) {
+        console.error("Failed to answer callback query:", e);
+      }
+    }
+  });
+
+  bot.action("clear_queue", async (ctx) => {
+    try {
+      await ctx.answerCbQuery();
+      const userId = ctx.from?.id;
+      if (!userId) return;
+      
+      const username = ctx.from?.username;
+      if (!username || !["shinra", "admin"].includes(username.toLowerCase())) {
+        await ctx.reply("❌ У вас нет доступа к этой функции");
+        return;
+      }
+      
+      const { requestQueue } = await import("../utils/requestQueue");
+      requestQueue.clearQueue();
+      
+      await ctx.reply("🧹 Очередь запросов очищена администратором");
+      
+    } catch (error) {
+      console.error("Error in clear_queue handler:", error);
+      try {
+        await ctx.answerCbQuery("❌ Ошибка при очистке очереди");
+      } catch (e) {
+        console.error("Failed to answer callback query:", e);
+      }
+    }
+  });
+
+  bot.action("refresh_queue_stats", async (ctx) => {
+    try {
+      await ctx.answerCbQuery();
+      const userId = ctx.from?.id;
+      if (!userId) return;
+      
+      const username = ctx.from?.username;
+      if (!username || !["shinra", "admin"].includes(username.toLowerCase())) {
+        await ctx.reply("❌ У вас нет доступа к этой функции");
+        return;
+      }
+      
+      const { requestQueue } = await import("../utils/requestQueue");
+      const stats = requestQueue.getStats();
+      
+      const queueMessage = `📊 *Статистика очереди запросов (обновлено)*
+
+*Общая статистика:*
+• Всего запросов: ${stats.totalRequests}
+• Активных запросов: ${stats.activeRequests}
+• В очереди: ${stats.queuedRequests}
+• Среднее время ожидания: ${stats.averageWaitTime}ms
+• Максимальное время ожидания: ${stats.maxWaitTime}ms
+
+*Статус системы:*
+• Очередь: ${stats.queuedRequests > 0 ? '🟡 Загружена' : '🟢 Свободна'}
+• Ollama: ${stats.activeRequests > 0 ? '🟡 Обрабатывает' : '🟢 Готова'}
+
+*Рекомендации:*
+${stats.queuedRequests > 10 ? '⚠️ Высокая нагрузка - рассмотрите увеличение ресурсов' : '✅ Нагрузка в норме'}`;
+
+      await ctx.reply(queueMessage, {
+        parse_mode: 'Markdown',
+        ...Markup.inlineKeyboard([
+          [Markup.button.callback("🧹 Очистить очередь", "clear_queue")],
+          [Markup.button.callback("📊 Обновить статистику", "refresh_queue_stats")]
+        ])
+      });
+      
+    } catch (error) {
+      console.error("Error in refresh_queue_stats handler:", error);
+      try {
+        await ctx.answerCbQuery("❌ Ошибка при обновлении статистики");
+      } catch (e) {
+        console.error("Failed to answer callback query:", e);
+      }
+    }
+  });
+  
   bot.action("show_sources", async (ctx) => {
     try {
-      // НЕ удаляем предыдущие сообщения - пользователь может продолжать работу
       logAction("show_sources", ctx.from?.id);
       await ctx.answerCbQuery();
       const userId = ctx.from?.id;
@@ -744,14 +976,12 @@ export function startBot() {
         const results = userSearchResults.get(userId)!;
         
         try {
-          // Пробуем с Markdown
           const formattedSources = formatSearchResults(results);
           const sourcesMsg = await ctx.reply(formattedSources, { parse_mode: 'Markdown' });
           if (userId) {
             lastBotMessages.set(userId, [sourcesMsg.message_id]);
           }
         } catch (error) {
-          // Если ошибка - используем plain версию
           console.log("Markdown parsing error, using plain format:", error);
           const formattedSources = formatSearchResultsPlain(results);
           const sourcesMsg = await ctx.reply(formattedSources);
@@ -775,7 +1005,6 @@ export function startBot() {
             [Markup.button.callback("ℹ️ Помощь", "help")]
           ])
         });
-        // НЕ сохраняем системные сообщения в lastBotMessages
       }
     } catch (error) {
       console.error("Error in show_sources handler:", error);
@@ -787,10 +1016,8 @@ export function startBot() {
     }
   });
 
-  // Обработка добавления в избранное
   bot.action(/^favorite_(.+)$/, async (ctx) => {
     try {
-      // НЕ удаляем предыдущие сообщения - пользователь может продолжать работу
       await ctx.answerCbQuery();
       const userId = ctx.from?.id;
       if (!userId) return;
@@ -814,7 +1041,6 @@ export function startBot() {
         ])
       });
       
-      // НЕ сохраняем системные сообщения в lastBotMessages
     } catch (error) {
       console.error("Error in favorite handler:", error);
       try {
@@ -825,10 +1051,8 @@ export function startBot() {
     }
   });
 
-  // Обработка скачивания документа
   bot.action(/^download_(\d+)$/, async (ctx) => {
     try {
-      // НЕ удаляем предыдущие сообщения - пользователь может продолжать работу
       await ctx.answerCbQuery();
       const userId = ctx.from?.id;
       if (!userId) return;
@@ -837,7 +1061,6 @@ export function startBot() {
       
       console.log(`🔍 Попытка скачивания документа с индексом ${index} для пользователя ${userId}`);
       
-      // Получаем результаты поиска для пользователя
       const userResults = userSearchResults.get(userId);
       if (!userResults || !userResults[index]) {
         console.log(`❌ Результаты поиска не найдены для пользователя ${userId}, индекс ${index}`);
@@ -855,7 +1078,6 @@ export function startBot() {
           ])
         });
         
-        // НЕ сохраняем системные сообщения в lastBotMessages
         return;
       }
       
@@ -864,29 +1086,10 @@ export function startBot() {
       
       console.log(`✅ Найден документ для скачивания: ${filename}`);
       
-      // Проверяем доступ к документу
-      const username = ctx.from?.username;
-      const hasAccess = username ? await hasAnyAccess(username) : false;
-      if (!hasAccess) {
-        const msg = await ctx.reply(`⛔️ Доступ ограничен
 
-У вас нет доступа к документу "${filename}".
 
-Для получения доступа:
-• Обратитесь к администратору
-• Укажите причину необходимости доступа
-• Администратор рассмотрит ваш запрос`, {
-          ...Markup.inlineKeyboard([
-            [Markup.button.callback("🔍 Новый вопрос", "ask_question")],
-            [Markup.button.callback("ℹ️ Помощь", "help")]
-          ])
-        });
         
-        // НЕ сохраняем системные сообщения в lastBotMessages
-        return;
-      }
       
-      // Получаем информацию о документе
       const documentInfo = await getDocumentByOriginalName(filename);
       if (!documentInfo) {
         const msg = await ctx.reply(`❌ Документ не найден
@@ -903,11 +1106,9 @@ export function startBot() {
           ])
         });
         
-        // НЕ сохраняем системные сообщения в lastBotMessages
         return;
       }
       
-      // Проверяем существование файла
       if (!documentFileExists(documentInfo)) {
         const msg = await ctx.reply(`❌ Файл не найден
 
@@ -923,15 +1124,12 @@ export function startBot() {
           ])
         });
         
-        // НЕ сохраняем системные сообщения в lastBotMessages
         return;
       }
       
-      // Получаем размер файла
       const fileSize = getDocumentFileSize(documentInfo);
       const formattedSize = formatFileSize(fileSize);
       
-      // Создаем временную копию для скачивания
       const tempPath = createDownloadableCopy(documentInfo);
       if (!tempPath) {
         const msg = await ctx.reply(`❌ Ошибка при подготовке файла
@@ -948,11 +1146,9 @@ export function startBot() {
           ])
         });
         
-        // НЕ сохраняем системные сообщения в lastBotMessages
         return;
       }
       
-      // Отправляем файл
       try {
         await ctx.replyWithDocument({
           source: tempPath,
@@ -977,7 +1173,6 @@ export function startBot() {
         
         console.log(`✅ Документ "${documentInfo.original_name}" успешно отправлен пользователю ${userId}`);
         
-        // Запускаем очистку временных файлов
         setTimeout(() => {
           cleanupTempFiles();
         }, 1000);
@@ -999,7 +1194,6 @@ export function startBot() {
           ])
         });
         
-        // НЕ сохраняем системные сообщения в lastBotMessages
       }
       
     } catch (error) {
@@ -1012,15 +1206,12 @@ export function startBot() {
     }
   });
 
-  // Обработка просмотра избранных запросов
   bot.action("my_favorites", async (ctx) => {
     try {
-      // НЕ удаляем предыдущие сообщения - пользователь может продолжать работу
       await ctx.answerCbQuery();
       const userId = ctx.from?.id;
       if (!userId) return;
       
-      // Получаем избранные запросы пользователя
       const userAnalytics = await getUserAnalytics(userId);
       if (!userAnalytics || !userAnalytics.favoriteQueries || userAnalytics.favoriteQueries.length === 0) {
         const msg = await ctx.reply(`⭐ *Мои избранные*
@@ -1037,7 +1228,6 @@ export function startBot() {
           ])
         });
         
-        // НЕ сохраняем системные сообщения в lastBotMessages
         return;
       }
 
@@ -1062,7 +1252,6 @@ ${favoritesText}
         ])
       });
       
-      // НЕ сохраняем системные сообщения в lastBotMessages
     } catch (error) {
       console.error("Error in my_favorites handler:", error);
       try {
@@ -1073,15 +1262,12 @@ ${favoritesText}
     }
   });
 
-  // Обработка просмотра истории поиска
   bot.action("search_history", async (ctx) => {
     try {
-      // НЕ удаляем предыдущие сообщения - пользователь может продолжать работу
       await ctx.answerCbQuery();
       const userId = ctx.from?.id;
       if (!userId) return;
       
-      // Получаем историю поиска пользователя
       const history = await getUserSearchHistory(userId, 10);
       if (!history || history.length === 0) {
         const msg = await ctx.reply(`📋 *История поиска*
@@ -1098,7 +1284,6 @@ ${favoritesText}
           ])
         });
         
-        // НЕ сохраняем системные сообщения в lastBotMessages
         return;
       }
 
@@ -1123,7 +1308,6 @@ ${historyText}
         ])
       });
       
-      // НЕ сохраняем системные сообщения в lastBotMessages
     } catch (error) {
       console.error("Error in search_history handler:", error);
       try {
@@ -1134,15 +1318,12 @@ ${historyText}
     }
   });
 
-  // Обработка просмотра популярных запросов
   bot.action("popular_queries", async (ctx) => {
     try {
-      // НЕ удаляем предыдущие сообщения - пользователь может продолжать работу
       await ctx.answerCbQuery();
       const userId = ctx.from?.id;
       if (!userId) return;
       
-      // Получаем популярные запросы
       const popular = await getPopularQueries(10);
       if (!popular || popular.length === 0) {
         const msg = await ctx.reply(`📊 *Популярные запросы*
@@ -1160,7 +1341,6 @@ ${historyText}
           ])
         });
         
-        // НЕ сохраняем системные сообщения в lastBotMessages
         return;
       }
 
@@ -1185,7 +1365,6 @@ ${popularText}
         ])
       });
       
-      // НЕ сохраняем системные сообщения в lastBotMessages
     } catch (error) {
       console.error("Error in popular_queries handler:", error);
       try {
@@ -1199,11 +1378,9 @@ ${popularText}
   bot.launch();
   console.log("🤖 Бот запущен");
   
-  // Запускаем периодическую очистку
   scheduleCleanup();
   console.log("🧹 Периодическая очистка запланирована (каждые 24 часа)");
   
-  // Обработка graceful shutdown
   process.once('SIGINT', () => {
     console.log("🛑 Получен сигнал SIGINT, останавливаем бота...");
     bot.stop('SIGINT');

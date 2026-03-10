@@ -12,7 +12,6 @@ async function testNewAccessSystem() {
   try {
     console.log("🧪 Тестирование новой системы доступа (все документы закрыты по умолчанию)...\n");
 
-    // 1. Проверяем статистику доступа
     console.log("1. 📊 Статистика доступа:");
     const stats = await getAccessStatistics();
     if (stats.success) {
@@ -24,7 +23,6 @@ async function testNewAccessSystem() {
       console.log(`   ❌ Ошибка: ${stats.message}`);
     }
 
-    // 2. Проверяем пользователей с доступом
     console.log("\n2. 👥 Пользователи с доступом:");
     const usersWithAccess = await getAllUsersWithAccess();
     if (usersWithAccess.success) {
@@ -39,7 +37,6 @@ async function testNewAccessSystem() {
       console.log(`   ❌ Ошибка: ${usersWithAccess.message}`);
     }
 
-    // 3. Проверяем пользователей без доступа
     console.log("\n3. 👥 Пользователи без доступа:");
     const usersWithoutAccess = await getAllUsersWithoutAccess();
     if (usersWithoutAccess.success) {
@@ -54,13 +51,11 @@ async function testNewAccessSystem() {
       console.log(`   ❌ Ошибка: ${usersWithoutAccess.message}`);
     }
 
-    // 4. Тестируем проверку доступа для несуществующего пользователя
     console.log("\n4. 🔒 Тест проверки доступа:");
     const testUsername = "testuser_nonexistent";
     const hasAccess = await hasAnyAccess(testUsername);
     console.log(`   Пользователь @${testUsername}: ${hasAccess ? '✅ Есть доступ' : '❌ Нет доступа'}`);
 
-    // 5. Получаем список админов для тестирования
     console.log("\n5. 👑 Получение списка админов:");
     const adminsResult = await pool.query("SELECT id, username, user_id FROM admins WHERE user_id IS NOT NULL LIMIT 1");
     if (adminsResult.rows.length === 0) {
@@ -70,7 +65,6 @@ async function testNewAccessSystem() {
     const testAdmin = adminsResult.rows[0];
     console.log(`   ✅ Найден админ: @${testAdmin.username} (ID: ${testAdmin.id}, user_id: ${testAdmin.user_id})`);
 
-    // 6. Тестируем массовое предоставление доступа
     console.log("\n6. 🔓 Тест массового предоставления доступа:");
     const testUser = "testuser_mass_access";
     const grantResult = await grantAccessToAllDocuments(testUser, testAdmin.user_id);
@@ -78,18 +72,15 @@ async function testNewAccessSystem() {
       console.log(`   ✅ ${grantResult.message}`);
       console.log(`   📊 Предоставлено доступов: ${grantResult.grantedCount}`);
       
-      // Проверяем, что доступ действительно предоставлен
       const hasAccessAfterGrant = await hasAnyAccess(testUser);
       console.log(`   🔍 Проверка доступа после предоставления: ${hasAccessAfterGrant ? '✅ Есть' : '❌ Нет'}`);
       
-      // 7. Тестируем массовый отзыв доступа
       console.log("\n7. 🔒 Тест массового отзыва доступа:");
       const revokeResult = await revokeAccessFromAllDocuments(testUser);
       if (revokeResult.success) {
         console.log(`   ✅ ${revokeResult.message}`);
         console.log(`   📊 Отозвано доступов: ${revokeResult.revokedCount}`);
         
-        // Проверяем, что доступ действительно отозван
         const hasAccessAfterRevoke = await hasAnyAccess(testUser);
         console.log(`   🔍 Проверка доступа после отзыва: ${hasAccessAfterRevoke ? '✅ Есть' : '❌ Нет'}`);
       } else {
@@ -113,7 +104,6 @@ async function testNewAccessSystem() {
   }
 }
 
-// Запуск если файл выполняется напрямую
 if (require.main === module) {
   testNewAccessSystem();
 }

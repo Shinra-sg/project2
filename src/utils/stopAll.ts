@@ -4,7 +4,6 @@ function stopAll() {
   try {
     console.log("🛑 Остановка всех процессов системы...\n");
     
-    // Останавливаем все процессы ts-node
     console.log("1. Остановка ботов...");
     try {
       execSync("pkill -f 'ts-node'", { stdio: 'inherit' });
@@ -13,12 +12,10 @@ function stopAll() {
       console.log("⚠️ Процессы ts-node уже остановлены или не найдены");
     }
     
-    // Останавливаем PostgreSQL (опционально)
     console.log("\n2. Остановка PostgreSQL (опционально)...");
     console.log("   💡 Для остановки PostgreSQL выполните: brew services stop postgresql@14");
     console.log("   💡 Для перезапуска PostgreSQL выполните: brew services restart postgresql@14");
     
-    // Останавливаем Ollama (опционально)
     console.log("\n3. Остановка Ollama (опционально)...");
     console.log("   💡 Для остановки Ollama выполните: pkill -f 'ollama'");
     

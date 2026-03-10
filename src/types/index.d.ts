@@ -1,4 +1,3 @@
-// Общие типы для RAG Bot
 
 declare module '../utils/hybridSearch' {
   export interface SearchResult {

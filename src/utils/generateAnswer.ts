@@ -1,5 +1,13 @@
-export async function askLLM(prompt: string, model = "bloomz"): Promise<string> {
+import { requestQueue } from "./requestQueue";
+
+export async function askLLM(prompt: string, model = "deepseek-r1", userId?: number): Promise<string> {
   try {
+    if (userId) {
+      console.log(`📥 Добавление запроса пользователя ${userId} в очередь Ollama`);
+      return await requestQueue.addToQueue(userId, prompt, model);
+    }
+    
+    console.log("⚠️ Прямой вызов Ollama без очереди (не рекомендуется для production)");
     const response = await fetch("http://localhost:11434/api/generate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -26,7 +34,6 @@ export async function askLLM(prompt: string, model = "bloomz"): Promise<string> 
       console.error("Ollama: поле response отсутствует", data);
       return "Не удалось получить ответ от ИИ.";
     }
-    // Удаляем размышления <think>...</think>
     answer = answer.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
     return answer || "Не удалось получить ответ от ИИ.";
   } catch (e) {

@@ -1,36 +1,29 @@
 import pool from "./db";
 
-// Импортируем функции из adminBot.ts
 async function testAdminFunctions() {
   try {
     console.log("🧪 Тестирование функций управления админами...\n");
 
-    // Тест 1: Добавление админа
     console.log("1. Тест добавления админа...");
     const addResult = await addAdminByUsername("test_admin");
     console.log("Результат:", addResult);
     
-    // Тест 2: Попытка добавить того же админа (должна вернуть ошибку)
     console.log("\n2. Тест добавления дубликата...");
     const addDuplicateResult = await addAdminByUsername("test_admin");
     console.log("Результат:", addDuplicateResult);
     
-    // Тест 3: Список админов
     console.log("\n3. Тест получения списка админов...");
     const listResult = await listAdmins();
     console.log("Результат:", listResult);
     
-    // Тест 4: Удаление админа
     console.log("\n4. Тест удаления админа...");
     const removeResult = await removeAdminByUsername("test_admin");
     console.log("Результат:", removeResult);
     
-    // Тест 5: Попытка удалить несуществующего админа
     console.log("\n5. Тест удаления несуществующего админа...");
     const removeNonExistentResult = await removeAdminByUsername("non_existent_admin");
     console.log("Результат:", removeNonExistentResult);
     
-    // Тест 6: Финальный список админов
     console.log("\n6. Финальный список админов...");
     const finalListResult = await listAdmins();
     console.log("Результат:", finalListResult);
@@ -44,7 +37,6 @@ async function testAdminFunctions() {
   }
 }
 
-// Функции для работы с админами (скопированы из adminBot.ts)
 async function addAdminByUsername(username: string): Promise<{ success: boolean; message: string }> {
   try {
     const cleanUsername = username.startsWith('@') ? username.slice(1) : username;
@@ -94,5 +86,4 @@ async function listAdmins(): Promise<{ success: boolean; admins: any[]; message?
   }
 }
 
-// Запускаем тесты
 testAdminFunctions(); 

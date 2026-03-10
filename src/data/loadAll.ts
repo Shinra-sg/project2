@@ -26,7 +26,6 @@ function splitTextToChunks(text: string, chunkSize = 400, overlap = 50): string[
   return chunks;
 }
 
-// Проверка, что папка для сохранения есть
 if (!fs.existsSync(PARSED_DIR)) {
   fs.mkdirSync(PARSED_DIR);
 }
@@ -40,7 +39,6 @@ async function parseDocuments() {
       const fullPath = path.join(RAW_DIR, file);
       const ext = path.extname(file).toLowerCase();
       
-      // Проверяем, поддерживается ли формат
       if (!isSupportedFormat(fullPath)) {
         console.log(`⏭️ Пропускаю неподдерживаемый файл: ${file} (${ext})`);
         continue;
@@ -49,11 +47,9 @@ async function parseDocuments() {
       try {
         console.log(`📄 Обрабатываю файл: ${file} (${ext})`);
         
-        // Используем универсальный парсер
         const parsedDoc = await parseDocument(fullPath);
         const text = parsedDoc.content;
         
-        // Определяем тип файла
         let type = ext.slice(1); // убираем точку
         if (ext === '.md') type = 'markdown';
         if (ext === '.txt') type = 'text';
@@ -61,7 +57,6 @@ async function parseDocuments() {
         if (['.docx', '.doc'].includes(ext)) type = 'word';
         if (['.pptx', '.ppt'].includes(ext)) type = 'powerpoint';
 
-        // Разбиваем на чанки
         const chunks = splitTextToChunks(text, 400, 50);
         console.log(`📊 Разбито на ${chunks.length} чанков`);
         
@@ -69,7 +64,6 @@ async function parseDocuments() {
           const chunk = chunks[i];
           let sourceRef = '';
           
-          // Определяем source_ref в зависимости от типа файла
           switch (type) {
             case 'markdown':
               sourceRef = `абзац ${i + 1}`;
@@ -90,19 +84,16 @@ async function parseDocuments() {
               sourceRef = `часть ${i + 1}`;
           }
           
-          // Сохраняем в базу
           await pool.query(
             "INSERT INTO instruction_chunks (filename, chunk_index, content, type, source_ref) VALUES ($1, $2, $3, $4, $5)",
             [file, i, chunk, type, sourceRef]
           );
         }
 
-        // Сохраняем в файл для отладки
         const outPath = path.join(PARSED_DIR, `${file}.txt`);
         fs.writeFileSync(outPath, text);
         console.log(`✅ Сохранено в файл: ${outPath}`);
         
-        // Логируем метаданные если есть
         if (parsedDoc.metadata) {
           console.log(`📋 Метаданные:`, {
             title: parsedDoc.metadata.title,

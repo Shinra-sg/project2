@@ -28,7 +28,6 @@ export async function testSystem(): Promise<{
   };
 
   try {
-    // 1. Тестируем здоровье системы
     console.log("🔍 Тестирование здоровья системы...");
     try {
       results.health = await checkSystemHealth();
@@ -41,7 +40,6 @@ export async function testSystem(): Promise<{
       console.error("❌ Ошибка теста здоровья системы:", error);
     }
 
-    // 2. Тестируем базу данных
     console.log("🗄️ Тестирование базы данных...");
     try {
       results.database = await getDatabaseStats();
@@ -54,7 +52,6 @@ export async function testSystem(): Promise<{
       console.error("❌ Ошибка теста базы данных:", error);
     }
 
-    // 3. Тестируем аналитику
     console.log("📊 Тестирование аналитики...");
     try {
       results.analytics = await getSearchAnalytics(7);
@@ -170,7 +167,6 @@ export async function testComponent(component: 'health' | 'database' | 'analytic
   }
 }
 
-// Запуск тестов если файл выполняется напрямую
 if (require.main === module) {
   testSystem().then((result) => {
     if (result.success) {

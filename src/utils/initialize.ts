@@ -8,17 +8,14 @@ export async function initializeSystem() {
   console.log("🚀 Инициализация системы RAG Telegram Bot...");
   
   try {
-    // 1. Проверяем подключение к базе данных
     console.log("📊 Проверка подключения к базе данных...");
     await pool.query("SELECT 1");
     console.log("✅ Подключение к базе данных установлено");
 
-    // 2. Создаем таблицы аналитики
     console.log("📈 Настройка таблиц аналитики...");
     await setupAnalyticsTables();
     console.log("✅ Таблицы аналитики настроены");
 
-    // 3. Создаем таблицы для управления админами
     console.log("👥 Настройка системы управления админами...");
     try {
       const { setupAdminsTable } = await import("./setupAdminsTable");
@@ -28,7 +25,6 @@ export async function initializeSystem() {
       console.warn("⚠️ Ошибка настройки системы админов:", error);
     }
 
-    // 4. Создаем таблицы для разграничения доступа к документам
     console.log("🔐 Настройка системы доступа к документам...");
     try {
       const setupDocumentAccess = (await import("./setupDocumentAccess")).default;
@@ -38,7 +34,6 @@ export async function initializeSystem() {
       console.warn("⚠️ Ошибка настройки системы доступа:", error);
     }
 
-    // 5. Проверяем наличие основных таблиц
     console.log("🔍 Проверка основных таблиц...");
     const requiredTables = [
       'instruction_chunks',
@@ -70,7 +65,6 @@ export async function initializeSystem() {
       }
     }
 
-    // 6. Проверяем наличие данных
     console.log("📋 Проверка наличия данных...");
     try {
       const chunksCount = await pool.query("SELECT COUNT(*) FROM instruction_chunks");
@@ -111,10 +105,8 @@ export async function checkSystemHealth(): Promise<{
   };
 
   try {
-    // Проверяем подключение к БД
     await pool.query("SELECT 1");
     
-    // Проверяем основные таблицы
     const tables = ['instruction_chunks', 'documents', 'search_logs'];
     for (const table of tables) {
       try {
@@ -127,18 +119,15 @@ export async function checkSystemHealth(): Promise<{
       }
     }
 
-    // Проверяем количество пользователей
     try {
       const usersResult = await pool.query(`
         SELECT COUNT(DISTINCT user_id) FROM search_logs
       `);
       stats.users = parseInt(usersResult.rows[0].count);
     } catch (error) {
-      // Таблица может не существовать
       stats.users = 0;
     }
 
-    // Проверяем наличие данных
     if (stats.chunks === 0) {
       issues.push("Нет данных в таблице instruction_chunks");
     }
@@ -163,7 +152,6 @@ export async function checkSystemHealth(): Promise<{
   }
 }
 
-// Запуск если файл выполняется напрямую
 if (require.main === module) {
   initializeSystem().then(() => {
     console.log("✅ Инициализация завершена");
@@ -174,5 +162,4 @@ if (require.main === module) {
   });
 }
 
-// Экспортируем для использования в других модулях
 export default initializeSystem; 

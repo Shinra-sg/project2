@@ -2,13 +2,11 @@ import { execSync } from "child_process";
 import pool from "./db";
 
 async function safeStart() {
-  // Исключаем текущий процесс из проверки
   const currentPid = process.pid;
   
   try {
     console.log("🚀 Безопасный запуск системы...\n");
     
-    // 0. Проверяем уже запущенные процессы
     console.log("0. Проверка уже запущенных процессов...");
     try {
       const runningProcesses = execSync(`ps aux | grep -E '(ts-node.*src|node.*src)' | grep -v grep | grep -v ${currentPid} | wc -l`, { 
@@ -21,7 +19,6 @@ async function safeStart() {
         console.log(`   ⚠️ Найдено ${processCount} уже запущенных процессов`);
         console.log("   ℹ️ Используем существующие процессы");
         
-        // Показываем детали процессов
         const processDetails = execSync(`ps aux | grep -E '(ts-node.*src|node.*src)' | grep -v grep | grep -v ${currentPid}`, { 
           encoding: 'utf8',
           stdio: 'pipe'
@@ -48,7 +45,6 @@ async function safeStart() {
       console.log("   ℹ️ Не удалось проверить запущенные процессы");
     }
     
-    // 1. Запуск PostgreSQL
     console.log("\n1. Запуск PostgreSQL...");
     try {
       execSync("brew services start postgresql@14", { stdio: 'inherit' });
@@ -57,7 +53,6 @@ async function safeStart() {
       console.log("⚠️ PostgreSQL уже запущен или ошибка запуска");
     }
     
-    // 2. Проверка базы данных
     console.log("\n2. Проверка базы данных...");
     try {
       const result = await pool.query("SELECT COUNT(*) as total FROM instruction_chunks");
@@ -72,20 +67,16 @@ async function safeStart() {
       console.log("   ❌ Ошибка проверки базы данных:", e);
     }
     
-    // 3. Запуск ботов
     console.log("\n3. Запуск ботов...");
     try {
-      // НЕ запускаем админ-бота автоматически - он должен запускаться отдельно
       console.log("   ℹ️ Админ-бот не запускается автоматически (запустите отдельно командой: npm run start:admin)");
       
-      // Ждем немного
       await new Promise(resolve => setTimeout(resolve, 2000));
       
       console.log("   🚀 Запускаю основной бот...");
       execSync("npx ts-node src/index.ts &", { stdio: 'inherit' });
       console.log("   ✅ Основной бот запущен в фоне");
       
-      // Ждем немного
       await new Promise(resolve => setTimeout(resolve, 2000));
       
       console.log("   🚀 Запускаю дашборд...");
@@ -96,7 +87,6 @@ async function safeStart() {
       console.log("❌ Ошибка запуска ботов:", e);
     }
     
-    // 4. Проверяем, что процессы запустились
     console.log("\n4. Проверка запущенных процессов...");
     await new Promise(resolve => setTimeout(resolve, 3000));
     
@@ -132,5 +122,4 @@ async function safeStart() {
   }
 }
 
-// Запускаем систему
 safeStart();

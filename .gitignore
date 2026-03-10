@@ -11,7 +11,6 @@ yarn-error.log*
 
 dist/
 build/
-dist/
 
 .vscode/
 .idea/
@@ -44,9 +43,8 @@ jspm_packages/
 .yarn-integrity
 
 ragbot-venv/
-node_modules/
 src/data/parsed/
 src/data/raw/
+temp/
 .cursor/
-src/docks/
  

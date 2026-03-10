@@ -1,6 +1,23 @@
 {
   "name": "rag-telegram-bot",
   "version": "1.0.0",
+  "description": "AI-powered Telegram bot for document search using RAG technology",
+  "author": "Your Name",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/yourusername/rag-telegram-bot.git"
+  },
+  "keywords": [
+    "telegram",
+    "bot",
+    "rag",
+    "ai",
+    "nlp",
+    "document-search",
+    "ollama",
+    "pgvector"
+  ],
   "scripts": {
     "start:all:old": "npm run pg:start && npm run start:parser && npm run test:db && npm run start:bot && npm run start:admin",
     "start:all": "nodemon --watch src/data/raw --ext md,pdf --exec \"npm run start:all:old\"",

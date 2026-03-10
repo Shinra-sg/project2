@@ -5,7 +5,6 @@ import { getSupportedFormats, isSupportedFormat } from '../utils/documentParsers
 async function testNewFeatures() {
   console.log('🧪 Тестирование новых функций RAG Bot...\n');
 
-  // Тест 1: Гибридный поиск
   console.log('1️⃣ Тестирование гибридного поиска...');
   try {
     const testQueries = [
@@ -27,7 +26,6 @@ async function testNewFeatures() {
     console.error('   ❌ Ошибка гибридного поиска:', error);
   }
 
-  // Тест 2: Аналитика
   console.log('\n2️⃣ Тестирование аналитики...');
   try {
     const analytics = await getSearchAnalytics(30);
@@ -40,7 +38,6 @@ async function testNewFeatures() {
     console.error('   ❌ Ошибка аналитики:', error);
   }
 
-  // Тест 3: Популярные запросы
   console.log('\n3️⃣ Тестирование популярных запросов...');
   try {
     const popularQueries = await getPopularQueries(5);
@@ -53,7 +50,6 @@ async function testNewFeatures() {
     console.error('   ❌ Ошибка популярных запросов:', error);
   }
 
-  // Тест 4: Поддерживаемые форматы
   console.log('\n4️⃣ Тестирование поддерживаемых форматов...');
   try {
     const formats = getSupportedFormats();
@@ -77,7 +73,6 @@ async function testNewFeatures() {
     console.error('   ❌ Ошибка поддержки форматов:', error);
   }
 
-  // Тест 5: Умный поиск
   console.log('\n5️⃣ Тестирование умного поиска...');
   try {
     const smartQueries = [
@@ -102,7 +97,6 @@ async function testNewFeatures() {
   console.log('\n🎉 Тестирование завершено!');
 }
 
-// Запуск тестов
 if (require.main === module) {
   testNewFeatures().catch(console.error);
 }

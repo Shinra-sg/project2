@@ -4,13 +4,11 @@ import * as path from 'path';
 async function testOCR() {
   console.log('🧪 Тестирование OCR функциональности...\n');
 
-  // Тест 1: Проверка поддерживаемых форматов
   console.log('📋 Поддерживаемые форматы изображений:');
   const formats = getSupportedImageFormats();
   formats.forEach(format => console.log(`  - ${format}`));
   console.log('');
 
-  // Тест 2: Проверка функции определения формата
   console.log('🔍 Тест определения форматов:');
   const testFiles = [
     'test.jpg',
@@ -26,7 +24,6 @@ async function testOCR() {
   });
   console.log('');
 
-  // Тест 3: Проверка OCR (если есть тестовое изображение)
   const testImagePath = path.join(__dirname, '../data/raw/test_image.jpg');
   
   try {
@@ -53,7 +50,6 @@ async function testOCR() {
   console.log('\n✅ Тестирование завершено!');
 }
 
-// Запускаем тест если файл вызван напрямую
 if (require.main === module) {
   testOCR().catch(console.error);
 }

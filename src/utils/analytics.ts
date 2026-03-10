@@ -29,7 +29,6 @@ export interface UserAnalytics {
  */
 export async function setupAnalyticsTables() {
   try {
-    // Таблица для отслеживания поисков
     await pool.query(`
       CREATE TABLE IF NOT EXISTS search_logs (
         id SERIAL PRIMARY KEY,
@@ -44,7 +43,6 @@ export async function setupAnalyticsTables() {
       )
     `);
 
-    // Таблица для популярных запросов
     await pool.query(`
       CREATE TABLE IF NOT EXISTS popular_queries (
         id SERIAL PRIMARY KEY,
@@ -56,7 +54,6 @@ export async function setupAnalyticsTables() {
       )
     `);
 
-    // Таблица для избранных запросов пользователей
     await pool.query(`
       CREATE TABLE IF NOT EXISTS user_favorites (
         id SERIAL PRIMARY KEY,
@@ -67,7 +64,6 @@ export async function setupAnalyticsTables() {
       )
     `);
 
-    // Таблица для истории поиска пользователей
     await pool.query(`
       CREATE TABLE IF NOT EXISTS user_search_history (
         id SERIAL PRIMARY KEY,
@@ -79,7 +75,6 @@ export async function setupAnalyticsTables() {
       )
     `);
 
-    // Создаем индексы для оптимизации
     await pool.query(`
       CREATE INDEX IF NOT EXISTS idx_search_logs_user_id ON search_logs(user_id);
       CREATE INDEX IF NOT EXISTS idx_search_logs_created_at ON search_logs(created_at);
@@ -108,18 +103,15 @@ export async function logSearch(
   success: boolean = true
 ) {
   try {
-    // Логируем поиск
     await pool.query(
       `INSERT INTO search_logs (user_id, username, query, search_type, results_count, response_time_ms, success)
        VALUES ($1, $2, $3, $4, $5, $6, $7)`,
       [userId, username, query, searchType, resultsCount, responseTimeMs, success]
     );
 
-    // Фильтруем системные команды из популярных запросов
     const trimmedQuery = query.trim();
     const isSystemCommand = /^\/(start|help|about|ask_question|search_history|my_favorites|popular_queries|show_sources|download_|favorite_)/.test(trimmedQuery);
     
-    // Обновляем популярные запросы только для не-системных команд
     if (!isSystemCommand && trimmedQuery.length > 0) {
       const queryHash = Buffer.from(trimmedQuery.toLowerCase()).toString('base64').slice(0, 64);
       await pool.query(
@@ -133,7 +125,6 @@ export async function logSearch(
       );
     }
 
-    // Добавляем в историю пользователя только для не-системных команд
     if (!isSystemCommand && trimmedQuery.length > 0) {
       await pool.query(
         `INSERT INTO user_search_history (user_id, query_text, results_count, search_type)
@@ -156,7 +147,6 @@ export async function getSearchAnalytics(days: number = 30): Promise<SearchAnaly
     const dateFrom = new Date();
     dateFrom.setDate(dateFrom.getDate() - days);
 
-    // Общая статистика
     const totalStats = await pool.query(
       `SELECT 
          COUNT(*) as total_searches,
@@ -167,7 +157,6 @@ export async function getSearchAnalytics(days: number = 30): Promise<SearchAnaly
       [dateFrom]
     );
 
-    // Популярные запросы
     const popularQueries = await pool.query(
       `SELECT query_text, search_count, last_used
        FROM popular_queries 
@@ -177,7 +166,6 @@ export async function getSearchAnalytics(days: number = 30): Promise<SearchAnaly
       [dateFrom]
     );
 
-    // Статистика по типам поиска
     const searchTypes = await pool.query(
       `SELECT search_type, COUNT(*) as count
        FROM search_logs 
@@ -226,7 +214,6 @@ export async function getSearchAnalytics(days: number = 30): Promise<SearchAnaly
  */
 export async function getUserAnalytics(userId: number): Promise<UserAnalytics | null> {
   try {
-    // Общая статистика пользователя
     const userStats = await pool.query(
       `SELECT 
          COUNT(*) as total_searches,
@@ -236,7 +223,6 @@ export async function getUserAnalytics(userId: number): Promise<UserAnalytics | 
       [userId]
     );
 
-    // Избранные запросы
     const favorites = await pool.query(
       `SELECT query_text 
        FROM user_favorites 

@@ -1,5 +1,4 @@
 import fs from "fs";
-// @ts-ignore
 import pdfParse from "pdf-parse";
 
 /**

@@ -63,14 +63,12 @@ async function vectorSearch(query: string, limit: number = 20): Promise<SearchRe
  */
 async function keywordSearch(query: string, limit: number = 20): Promise<SearchResult[]> {
   try {
-    // Разбиваем запрос на ключевые слова
     const keywords = query.toLowerCase().split(/\s+/).filter(k => k.length > 2);
     
     if (keywords.length === 0) {
       return [];
     }
 
-    // Создаем условие для поиска по всем ключевым словам
     const conditions = keywords.map((_, i) => `content ILIKE $${i + 1}`).join(' AND ');
     const values = keywords.map(k => `%${k}%`);
 
@@ -113,16 +111,13 @@ export async function hybridSearch(
 
   console.log(`🔍 Гибридный поиск: "${query}" (веса: вектор=${vectorWeight}, ключи=${keywordWeight})`);
 
-  // Выполняем оба типа поиска параллельно
   const [vectorResults, keywordResults] = await Promise.all([
     vectorSearch(query, maxResults * 3),
     keywordSearch(query, maxResults * 3)
   ]);
 
-  // Объединяем результаты
   const combinedResults = new Map<string, SearchResult>();
 
-  // Добавляем векторные результаты
   for (const result of vectorResults) {
     const key = `${result.filename}:${result.source_ref}`;
     if (!combinedResults.has(key)) {
@@ -131,11 +126,9 @@ export async function hybridSearch(
     }
   }
 
-  // Добавляем ключевые результаты
   for (const result of keywordResults) {
     const key = `${result.filename}:${result.source_ref}`;
     if (combinedResults.has(key)) {
-      // Если результат уже есть, комбинируем скори
       const existing = combinedResults.get(key)!;
       existing.score = existing.score * vectorWeight + result.score * keywordWeight;
       existing.search_type = 'hybrid';
@@ -145,7 +138,6 @@ export async function hybridSearch(
     }
   }
 
-  // Сортируем по скору и возвращаем топ результаты
   const sortedResults = Array.from(combinedResults.values())
     .filter(result => result.score >= minScore)
     .sort((a, b) => b.score - a.score)
@@ -160,19 +152,15 @@ export async function hybridSearch(
  * Улучшенный поиск с автоматическим выбором стратегии
  */
 export async function smartSearch(query: string): Promise<SearchResult[]> {
-  // Определяем тип запроса
   const isSpecificQuery = query.length > 20 || query.includes('?') || query.includes('как') || query.includes('что');
   
   if (isSpecificQuery) {
-    // Для специфичных запросов используем гибридный поиск
     return hybridSearch(query, { vectorWeight: 0.6, keywordWeight: 0.4 });
   } else {
-    // Для коротких запросов используем ключевой поиск
     const keywordResults = await keywordSearch(query, 3);
     if (keywordResults.length > 0) {
       return keywordResults;
     }
-    // Если ключевой поиск не дал результатов, пробуем векторный
     return vectorSearch(query, 3);
   }
 }
@@ -191,10 +179,8 @@ export async function searchWithFilters(
 ): Promise<SearchResult[]> {
   const { categories, fileTypes, dateFrom, dateTo } = filters;
   
-  // Базовый гибридный поиск
   const results = await hybridSearch(query, { maxResults: 20 });
   
-  // Применяем фильтры
   let filteredResults = results;
   
   if (fileTypes && fileTypes.length > 0) {
@@ -203,7 +189,6 @@ export async function searchWithFilters(
     );
   }
   
-  // TODO: Добавить фильтрацию по категориям и датам когда будет соответствующая структура БД
   
   return filteredResults.slice(0, 3);
 } 

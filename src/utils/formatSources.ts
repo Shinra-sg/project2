@@ -10,16 +10,13 @@ export function formatSearchResults(results: SearchResult[]): string {
   }
 
   return results.map((result, index) => {
-    // Очищаем контент от лишних пробелов и переносов
     let cleanContent = result.content
       .replace(/\n+/g, '\n')  // Убираем множественные переносы
       .replace(/\s+/g, ' ')   // Убираем множественные пробелы
       .trim();
     
-    // Экранируем специальные символы в контенте
     cleanContent = escapeMarkdown(cleanContent);
     
-    // Определяем тип документа по расширению
     const fileExtension = result.filename.split('.').pop()?.toLowerCase();
     let fileIcon = '📄';
     let fileType = 'Документ';
@@ -47,17 +44,13 @@ export function formatSearchResults(results: SearchResult[]): string {
         fileType = 'Файл';
     }
     
-    // Форматируем номер фрагмента
     const fragmentNumber = `**#${index + 1}**`;
     
-    // Экранируем имя файла и source_ref
     const safeFilename = escapeMarkdown(result.filename);
     const safeSourceRef = escapeMarkdown(result.source_ref);
     
-    // Форматируем источник с иконкой и типом файла
     const sourceInfo = `${fileIcon} **Источник:** ${safeFilename} (${safeSourceRef})`;
     
-    // Добавляем разделитель между фрагментами
     const separator = index < results.length - 1 ? "\n\n" + "─".repeat(50) + "\n\n" : "";
     
     return `${fragmentNumber}\n${cleanContent}\n\n${sourceInfo}${separator}`;
@@ -65,16 +58,13 @@ export function formatSearchResults(results: SearchResult[]): string {
 }
 
 export function formatSingleResult(result: SearchResult, index: number = 0): string {
-  // Очищаем контент
   let cleanContent = result.content
     .replace(/\n+/g, '\n')
     .replace(/\s+/g, ' ')
     .trim();
   
-  // Экранируем специальные символы в контенте
   cleanContent = escapeMarkdown(cleanContent);
   
-  // Определяем иконку файла
   const fileExtension = result.filename.split('.').pop()?.toLowerCase();
   let fileIcon = '📄';
   
@@ -94,14 +84,12 @@ export function formatSingleResult(result: SearchResult, index: number = 0): str
       break;
   }
   
-  // Экранируем имя файла и source_ref
   const safeFilename = escapeMarkdown(result.filename);
   const safeSourceRef = escapeMarkdown(result.source_ref);
   
   return `**#${index + 1}**\n${cleanContent}\n\n${fileIcon} **Источник:** ${safeFilename} (${safeSourceRef})`;
 }
 
-// Функция для экранирования Markdown символов
 function escapeMarkdown(text: string): string {
   return text.replace(/([_*[\]()~`>#+\-=|{}.!])/g, '\\$1');
 }
@@ -131,7 +119,6 @@ export function formatSummary(results: SearchResult[]): string {
         break;
     }
     
-    // Экранируем имя файла и source_ref
     const safeFilename = escapeMarkdown(result.filename);
     const safeSourceRef = escapeMarkdown(result.source_ref);
     

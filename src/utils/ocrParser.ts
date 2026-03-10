@@ -36,7 +36,6 @@ export async function extractTextFromImage(imagePath: string): Promise<OCRResult
   try {
     console.log(`🔍 Начинаю OCR обработку: ${imagePath}`);
     
-    // Проверяем существование файла
     if (!fs.existsSync(imagePath)) {
       return {
         success: false,
@@ -44,13 +43,11 @@ export async function extractTextFromImage(imagePath: string): Promise<OCRResult
       };
     }
     
-    // Запускаем Python OCR скрипт
     const result = execSync(`python3 ocr_parser.py "${imagePath}"`, {
       encoding: 'utf8',
       maxBuffer: 10 * 1024 * 1024 // 10MB buffer для больших изображений
     });
     
-    // Очищаем результат от возможных отладочных сообщений
     const cleanResult = result.trim();
     const jsonStart = cleanResult.indexOf('{');
     const jsonEnd = cleanResult.lastIndexOf('}') + 1;
@@ -61,7 +58,6 @@ export async function extractTextFromImage(imagePath: string): Promise<OCRResult
     
     const jsonString = cleanResult.substring(jsonStart, jsonEnd);
     
-    // Парсим JSON результат
     const ocrResult: OCRResult = JSON.parse(jsonString);
     
     if (ocrResult.success) {
@@ -89,10 +85,8 @@ export async function parseImageDocument(imagePath: string, originalFilename: st
   try {
     console.log(`🖼️ Обрабатываю изображение: ${originalFilename}`);
     
-    // Получаем информацию о файле
     const stats = fs.statSync(imagePath);
     
-    // Выполняем OCR
     const ocrResult = await extractTextFromImage(imagePath);
     
     if (!ocrResult.success || !ocrResult.text) {
@@ -100,7 +94,6 @@ export async function parseImageDocument(imagePath: string, originalFilename: st
       return null;
     }
     
-    // Создаем структурированный документ
     const parsedDocument: ParsedImageDocument = {
       content: ocrResult.text,
       metadata: {
@@ -147,19 +140,15 @@ export function getSupportedImageFormats(): string[] {
  */
 export function saveOCRResultToFile(parsedDocument: ParsedImageDocument, outputDir: string): string {
   try {
-    // Создаем директорию если не существует
     if (!fs.existsSync(outputDir)) {
       fs.mkdirSync(outputDir, { recursive: true });
     }
     
-    // Создаем имя файла на основе оригинального
     const baseName = path.parse(parsedDocument.metadata.original_filename).name;
     const outputPath = path.join(outputDir, `${baseName}_ocr.txt`);
     
-    // Сохраняем текст
     fs.writeFileSync(outputPath, parsedDocument.content, 'utf8');
     
-    // Сохраняем метаданные в отдельный JSON файл
     const metadataPath = path.join(outputDir, `${baseName}_ocr_metadata.json`);
     fs.writeFileSync(metadataPath, JSON.stringify(parsedDocument.metadata, null, 2), 'utf8');
     

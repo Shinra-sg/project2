@@ -20,7 +20,6 @@ export class RestartManager {
     message: string;
     processId?: number;
   }> {
-    // Проверяем ключ подтверждения
     if (!confirmationKey || !this.checkConfirmation(confirmationKey)) {
       return {
         success: false,
@@ -31,13 +30,10 @@ export class RestartManager {
     try {
       console.log("🔄 Начинаю полную перезагрузку проекта...");
 
-      // 1. Останавливаем текущие процессы
       await this.stopCurrentProcesses();
 
-      // 2. Проверяем, что все процессы остановлены
       await this.ensureAllProcessesStopped();
 
-      // 3. Запускаем clean start
       const result = await this.startWithCleanup();
 
       if (result.success) {
@@ -70,7 +66,6 @@ export class RestartManager {
     message: string;
     processId?: number;
   }> {
-    // Проверяем ключ подтверждения
     if (!confirmationKey || !this.checkConfirmation(confirmationKey)) {
       return {
         success: false,
@@ -81,10 +76,8 @@ export class RestartManager {
     try {
       console.log("🔄 Начинаю безопасную перезагрузку проекта...");
 
-      // 1. Останавливаем только основные процессы (НЕ админ бота)
       await this.stopMainProcessesOnly();
 
-      // 2. Запускаем clean start
       const result = await this.startWithCleanup();
 
       if (result.success) {
@@ -116,8 +109,6 @@ export class RestartManager {
     try {
       console.log("🛑 Останавливаю текущие процессы...");
       
-      // Останавливаем все Node.js процессы проекта, НО НЕ админ бота
-      // Используем try-catch для каждой команды, так как pkill может не найти процессы
       this.safeKillProcesses([
         'ts-node.*src/index.ts',
         'ts-node.*src/dashboard',
@@ -125,7 +116,6 @@ export class RestartManager {
         'node.*src/dashboard'
       ]);
       
-      // Ждем немного для завершения процессов
       await new Promise(resolve => setTimeout(resolve, 3000));
       
       console.log("✅ Процессы остановлены");
@@ -143,7 +133,6 @@ export class RestartManager {
         execSync(`pkill -f '${pattern}'`, { stdio: 'ignore' });
         console.log(`   🛑 Команда остановки выполнена: ${pattern}`);
       } catch (error) {
-        // pkill возвращает статус 1, если не находит процессы - это нормально
         console.log(`   ℹ️ Процессы не найдены для паттерна: ${pattern}`);
       }
     });
@@ -156,7 +145,6 @@ export class RestartManager {
     try {
       console.log("🛑 Останавливаю только основные процессы проекта...");
       
-      // Останавливаем только основные процессы, НЕ админ бота
       this.safeKillProcesses([
         'ts-node.*src/data',
         'ts-node.*src/utils/startWithCleanup',
@@ -166,7 +154,6 @@ export class RestartManager {
         'node.*src/index.ts'
       ]);
       
-      // Ждем немного для завершения процессов
       await new Promise(resolve => setTimeout(resolve, 2000));
       
       console.log("✅ Основные процессы остановлены");
@@ -185,7 +172,6 @@ export class RestartManager {
     while (attempts < maxAttempts) {
       attempts++;
       
-      // Ищем процессы проекта, НО ИГНОРИРУЕМ админ бот
       const processes = this.findProjectProcesses();
       const nonAdminProcesses = processes.filter(proc => 
         !proc.command.includes('admin-bot') && 
@@ -205,7 +191,6 @@ export class RestartManager {
       if (attempts < maxAttempts) {
         console.log("   🛑 Принудительно останавливаю процессы...");
         
-        // Принудительно останавливаем процессы
         nonAdminProcesses.forEach(proc => {
           try {
             execSync(`kill -9 ${proc.pid}`, { stdio: 'ignore' });
@@ -215,7 +200,6 @@ export class RestartManager {
           }
         });
         
-        // Ждем немного
         await new Promise(resolve => setTimeout(resolve, 2000));
       }
     }
@@ -234,20 +218,16 @@ export class RestartManager {
     try {
       console.log("🚀 Запускаю проект с полной очисткой...");
 
-      // Запускаем clean start в фоновом режиме
       const child = spawn('ts-node', ['src/utils/startWithCleanup.ts'], {
         cwd: process.cwd(),
         stdio: 'pipe',
         detached: true
       });
 
-      // Сохраняем PID для возможного управления процессом
       const processId = child.pid;
 
-      // Ждем немного для проверки успешного запуска
       await new Promise(resolve => setTimeout(resolve, 5000));
 
-      // Проверяем, что процесс все еще работает
       if (child.killed) {
         return {
           success: false,
@@ -281,7 +261,6 @@ export class RestartManager {
     message: string;
   }> {
     try {
-      // Ищем процессы проекта
       const processes = this.findProjectProcesses();
       
       if (processes.length === 0) {
@@ -313,7 +292,6 @@ export class RestartManager {
    */
   private findProjectProcesses(): Array<{ pid: number; command: string }> {
     try {
-      // Ищем процессы более точно, ИСКЛЮЧАЯ админ бот
       const patterns = [
         'ts-node.*src/index.ts',
         'ts-node.*src/dashboard',
@@ -337,7 +315,6 @@ export class RestartManager {
               if (parts.length >= 2) {
                 const pid = parseInt(parts[1]);
                 const command = parts.slice(10).join(' ');
-                // Исключаем админ бот
                 if (!isNaN(pid) && 
                     !processes.some(p => p.pid === pid) && 
                     !command.includes('admin-bot') && 
@@ -348,7 +325,6 @@ export class RestartManager {
             }
           });
         } catch (error) {
-          // Игнорируем ошибки для отдельных паттернов
         }
       });
 
@@ -382,10 +358,8 @@ export class RestartManager {
         }
       }
 
-      // Ждем завершения процессов
       await new Promise(resolve => setTimeout(resolve, 3000));
 
-      // Дополнительная проверка
       await this.ensureAllProcessesStopped();
 
       return {
@@ -405,5 +379,4 @@ export class RestartManager {
   }
 }
 
-// Экспортируем экземпляр для использования
 export const restartManager = new RestartManager();

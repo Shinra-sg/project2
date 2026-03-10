@@ -19,7 +19,6 @@ export interface ParsedDocument {
  */
 export async function parseExcel(filePath: string): Promise<ParsedDocument> {
   try {
-    // Используем Python скрипт для парсинга Excel
     const output = execSync(`python3 parse_excel.py "${filePath}"`, { 
       encoding: 'utf8',
       maxBuffer: 10 * 1024 * 1024 // 10MB
@@ -47,7 +46,6 @@ export async function parseExcel(filePath: string): Promise<ParsedDocument> {
  */
 export async function parseWord(filePath: string): Promise<ParsedDocument> {
   try {
-    // Используем Python скрипт для парсинга Word
     const output = execSync(`python3 parse_word.py "${filePath}"`, { 
       encoding: 'utf8',
       maxBuffer: 10 * 1024 * 1024 // 10MB
@@ -75,7 +73,6 @@ export async function parseWord(filePath: string): Promise<ParsedDocument> {
  */
 export async function parsePowerPoint(filePath: string): Promise<ParsedDocument> {
   try {
-    // Используем Python скрипт для парсинга PowerPoint
     const output = execSync(`python3 parse_powerpoint.py "${filePath}"`, { 
       encoding: 'utf8',
       maxBuffer: 10 * 1024 * 1024 // 10MB
@@ -142,7 +139,6 @@ export async function parseDocument(filePath: string): Promise<ParsedDocument> {
       return await parseText(filePath);
     
     case '.pdf':
-      // Используем существующий PDF парсер
       const { parsePDF } = await import('../data/pdfParser');
       const pdfContent = await parsePDF(filePath);
       return {
@@ -155,7 +151,6 @@ export async function parseDocument(filePath: string): Promise<ParsedDocument> {
       };
     
     case '.md':
-      // Используем существующий Markdown парсер
       const { parseMarkdown } = await import('../data/mdParser');
       const mdContent = await parseMarkdown(filePath);
       return {
@@ -167,7 +162,6 @@ export async function parseDocument(filePath: string): Promise<ParsedDocument> {
         }
       };
     
-    // Обработка изображений через OCR
     case '.jpg':
     case '.jpeg':
     case '.png':

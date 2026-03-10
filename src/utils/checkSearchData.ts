@@ -5,7 +5,6 @@ async function checkSearchData() {
   try {
     console.log("🔍 Проверка данных для поиска...\n");
     
-    // Проверяем таблицу instruction_chunks
     console.log("1. Проверка таблицы instruction_chunks:");
     const chunksResult = await pool.query("SELECT COUNT(*) FROM instruction_chunks");
     console.log(`   Всего чанков: ${chunksResult.rows[0].count}`);
@@ -23,7 +22,6 @@ async function checkSearchData() {
       console.log("   ❌ Таблица instruction_chunks пуста!");
     }
     
-    // Проверяем эмбеддинги
     console.log("2. Проверка эмбеддингов:");
     const embeddingsResult = await pool.query("SELECT COUNT(*) FROM instruction_chunks WHERE embedding IS NOT NULL");
     console.log(`   Чанков с эмбеддингами: ${embeddingsResult.rows[0].count}`);
@@ -31,7 +29,6 @@ async function checkSearchData() {
     const noEmbeddingsResult = await pool.query("SELECT COUNT(*) FROM instruction_chunks WHERE embedding IS NULL");
     console.log(`   Чанков без эмбеддингов: ${noEmbeddingsResult.rows[0].count}`);
     
-    // Тестируем поиск
     console.log("\n3. Тестирование поиска:");
     const testQueries = [
       "лабораторная работа",
@@ -58,7 +55,6 @@ async function checkSearchData() {
       }
     }
     
-    // Проверяем уникальность результатов
     console.log("\n4. Проверка уникальности результатов:");
     const allResults = await searchInstructions("лабораторная");
     const uniqueContents = new Set(allResults.map(r => r.content));
